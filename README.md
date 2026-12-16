@@ -3,7 +3,7 @@
 Arch kernel package for **T2 Macs** with the **MacBookPro16,1 (2019 16" A2141)**
 hybrid-graphics / s2idle patches, built automatically on GitHub Actions.
 
-- Base: stock `linux-t2` packaging from [NoaHimesaka1873/linux-t2-arch](https://github.com/NoaHimesaka1873/linux-t2-arch) (Watanare, `7.3.8.arch1-3`)
+- Base: stock `linux-t2` packaging from [NoaHimesaka1873/linux-t2-arch](https://github.com/NoaHimesaka1873/linux-t2-arch) (Watanare, `7.2.3.arch1-1` — the base the yuters patches were made against)
 - Patches: [yuters/mbp161-hybrid-graphics](https://github.com/yuters/mbp161-hybrid-graphics) `e77b03f` 0001–0005 (applied after the t2linux patch set)
   - 0001 apple-gmux: switch panel mux before drm binds
   - 0002 amdgpu: skip in-kernel fbdev on gmux hybrid

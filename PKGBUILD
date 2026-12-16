@@ -1,12 +1,13 @@
-# Maintainer: Noa Himesaka
-# Previous Maintainer: Redecorating
-# Contributors: There are many, see `grep -h "From:" *.patch|sort|uniq -c`.
-#               Additionally, MrARM and Ronald Tschalär wrote apple-bce and
-#               apple-ibridge drivers, respectively.
+# linux-t2-mbp161 — stock Watanare linux-t2 7.2.3.arch1-1 plus yuters e77b03f
+# Intel-primary patches 0001–0005. Does not replace linux-t2.
+#
+# Upstream packaging: NoaHimesaka1873/linux-t2-arch @ vendored (v7.2.3.arch1-1)
+# Patches: yuters/mbp161-hybrid-graphics e77b03fe0902216a7544208f2988b4cd391423a1
+# Do not use yuters main (Falcon / panel-on-AMD).
 
 pkgbase=linux-t2-mbp161
-pkgver=7.3.8.arch1
-pkgrel=3
+pkgver=7.2.3.arch1
+pkgrel=1
 pkgdesc='Linux for T2 Macs + MacBookPro16,1 Intel-primary s2idle/USB-C (yuters e77b03f)'
 url='https://github.com/archlinux/linux'
 arch=(
@@ -31,7 +32,6 @@ makedepends=(
   xz
   zlib
   zstd
-
 )
 options=(
   !debug
@@ -39,7 +39,7 @@ options=(
 )
 _srcname=linux-${pkgver%.*}
 _srctag=v${pkgver%.*}-${pkgver##*.}
-T2_PATCH_HASH=71d6d7c408f84152a4d67db9a784541950eaa477
+T2_PATCH_HASH=1ed4126844013f7e6fb3c8b0347cf0c5d6f99ffa
 source=(
   https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/${_srcname}.tar.{xz,sign}
   $url/releases/download/$_srctag/linux-$_srctag.patch.zst{,.sig}
@@ -60,36 +60,31 @@ validpgpkeys=(
   647F28654894E3BD457199BE38DBBDC86092693E  # Greg Kroah-Hartman
   83BC8889351B5DEBBB68416EB8AC08600F108CDF  # Jan Alexander Steffens (heftig)
 )
-sha256sums=(
-            '92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
+sha256sums=('8ba259e8e7b13ec6ef0941c8a39ad90b24bd4a4d6c0010ba6bafb794550ecd03'
             'SKIP'
-            'a0ec177eb3a93f03227724b7a509f2aa91f78ed25cbfa24f0758b0b8fc927133'
+            '8c917e7ba5cbd93491f18d11d6adbdcb1ea64fd6f8b47a0fce5d04a0ac9aa4f6'
             'SKIP'
-            '9e4448ae69c10a3dc962a7aeac3dd7a8edc1cad551a57253031395e8baa4961b'
+            'ccd8100efba229ff3cbe160e4aabd76d7c649086616d22898fcc58ca9c22dd96'
             '1b4b0553611305c99620571b42a8799d3f62bcfc7232bcbdcd1304c6c3cceda2'
             '0013d9db157f066c8d6f87566ee0e767bf525fdd6101cac9aa78945804d524c1'
             '941bcefd59069c29a27e07118f600b63b80d65cf4cb41e66d415a29b5f54e7ed'
             'ee5181ef36d464c67bcc22f96f68e63995ca3222c57a9ff6358997279e4398ab'
-            '4c97cf2495d7a53c827836ef7ce3d6786274c3d79da23393a1cb05961e9562dd'
-)
-sha256sums_x86_64=('8cd138e323903cbed284b44296e2c25905dc99eed8ecc85bf56fd5664e93b8fd')
-b2sums=(
-            '5873e9fbacb6f5e5e8fbea280bd0372bc3b4dfd532716ec64910fda23191e7890e9b63e7da2eb9349211e3bf8f7e33a55f5385c6febd389a78b49498e00971ad'
-            'SKIP'
-            '3e04101dd7f3cd9f5d50f70a7d719e06be1e01e8d581c588198d43295297f4eb20ac34971860bb85515aa6169f24ecc27314debff79e3e8b15bc1c07f4de9798'
-            'SKIP'
-            '6482223322bbc62b06b59405f9631f2c371d2596b3b83beeffec111c166927c369f97b2e8e6099d2cd44a1a39138da9ad818a1f376ddf90996a790a7867a6f8f'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-)
-b2sums_x86_64=('119cee1019bc9cb1f16be0ad390abc147b9998c85027063b42e28a93cb4315faa0cbeffc4554bd9ce91ff6da076818053dbad48451f9f2c525906d6fc90d2d82')
-
-# https://www.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc
+            '4c97cf2495d7a53c827836ef7ce3d6786274c3d79da23393a1cb05961e9562dd')
+sha256sums_x86_64=('09bf2e22e995baf6a2c38079cfb5ad896d4e10aa47af60864c2dd36d5cb9e25c')
+b2sums=('a1d10f1b4422f55c9c87fec0d319fd3dfaf8992f40f9c3d6da1d74e6e78ef220c24cdcd5b689070fb4a287070d1cb3659dc9ea79e5500027854f32c1326c67f7'
+        'SKIP'
+        'ee03773babee5126fb061bd7c9fb3b402c6bc96d49bce0a91a8b7a37f544b89ed38b2f4f71543dea355c965a80dfc264e9c6625da7ee5e3e7ada91441f4cf52c'
+        'SKIP'
+        'e2184179a17b4c4ddaae1385b255491c5a2655fe5cda6e0d9e03dae45e15d271cd9ba67453a17a611f234560ddc2c4ba6db3f5e2b380711561b34848c8c202d5'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP')
+b2sums_x86_64=('da56ce9b2f28b75436c52afbc16913027796d98b467575920d82e15fb626689438e69cc07fedde77a96f2cb2ce10b510a873c43f43105ccec9a44e656b0624e1')
 
 export KBUILD_BUILD_TIMESTAMP="$(date -Ru${SOURCE_DATE_EPOCH:+d @$SOURCE_DATE_EPOCH})"
+export MAKEFLAGS="${MAKEFLAGS:--j6}"
 
 prepare() {
   cd $_srcname
@@ -122,7 +117,7 @@ prepare() {
   echo "Setting config..."
   cp ../config.$CARCH .config
   cat $srcdir/patches/extra_config >> .config
-  # 16,1 test kernel: skip in-tree Rust (stock linux-t2 keeps it).
+  # Sleep/USB-C test kernel: skip in-tree Rust (stock linux-t2 keeps it).
   ./scripts/config --file .config --disable RUST
   make olddefconfig
   diff -u ../config.$CARCH .config || :
@@ -133,7 +128,6 @@ prepare() {
 
 build() {
   cd $_srcname
-
   make all
   make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
 }
@@ -148,7 +142,6 @@ _package() {
   optdepends=(
     "$pkgbase-headers: headers and scripts for building modules"
     'linux-firmware: firmware images needed for some devices'
-    'scx-scheds: to use sched-ext schedulers'
     'wireless-regdb: to set the correct wireless channels of your country'
   )
   provides=(
@@ -163,18 +156,13 @@ _package() {
   local modulesdir="$pkgdir/usr/lib/modules/$(<version)"
 
   echo "Installing boot image..."
-  # systemd expects to find the kernel here to allow hibernation
-  # https://github.com/systemd/systemd/commit/edda44605f06a41fb86b7ab8128dcf99161d2344
   install -Dm644 "$(make -s image_name)" "$modulesdir/vmlinuz"
-
-  # Used by mkinitcpio to name the kernel
   echo "$pkgbase" | install -Dm644 /dev/stdin "$modulesdir/pkgbase"
 
   echo "Installing modules..."
   ZSTD_CLEVEL=19 make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 \
-    DEPMOD=/doesnt/exist modules_install  # Suppress depmod
+    DEPMOD=/doesnt/exist modules_install
 
-  # remove build link
   rm "$modulesdir"/build
 }
 
@@ -190,10 +178,6 @@ _package-headers() {
     xxhash
     zlib
     zstd
-  )
-  provides=(
-    LINUX-HEADERS
-    linux-headers
   )
 
   cd $_srcname
@@ -228,30 +212,18 @@ _package-headers() {
 
   install -Dt "$builddir/drivers/md" -m644 drivers/md/*.h
   install -Dt "$builddir/net/mac80211" -m644 net/mac80211/*.h
-
-  # https://bugs.archlinux.org/task/13146
   install -Dt "$builddir/drivers/media/i2c" -m644 drivers/media/i2c/msp3400-driver.h
-
-  # https://bugs.archlinux.org/task/20402
   install -Dt "$builddir/drivers/media/usb/dvb-usb" -m644 drivers/media/usb/dvb-usb/*.h
   install -Dt "$builddir/drivers/media/dvb-frontends" -m644 drivers/media/dvb-frontends/*.h
   install -Dt "$builddir/drivers/media/tuners" -m644 drivers/media/tuners/*.h
-
-  # https://bugs.archlinux.org/task/71392
   install -Dt "$builddir/drivers/iio/common/hid-sensors" -m644 drivers/iio/common/hid-sensors/*.h
 
   echo "Installing KConfig files..."
   find . -name 'Kconfig*' -exec install -Dm644 {} "$builddir/{}" \;
 
-  if [[ $(scripts/config -s CONFIG_RUST) = y ]]; then
-    echo "Installing Rust files..."
-    install -Dt "$builddir/rust" -m644 rust/*.rmeta
-    install -Dt "$builddir/rust" rust/*.so
-  fi
-
   echo "Installing unstripped VDSO..."
   make INSTALL_MOD_PATH="$pkgdir/usr" vdso_install \
-    link=  # Suppress build-id symlinks
+    link=
 
   echo "Removing unneeded architectures..."
   local arch
@@ -274,13 +246,13 @@ _package-headers() {
   local file
   while read -rd '' file; do
     case "$(file -Sib "$file")" in
-      application/x-sharedlib\;*)      # Libraries (.so)
+      application/x-sharedlib\;*)
         strip -v $STRIP_SHARED "$file" ;;
-      application/x-archive\;*)        # Libraries (.a)
+      application/x-archive\;*)
         strip -v $STRIP_STATIC "$file" ;;
-      application/x-executable\;*)     # Binaries
+      application/x-executable\;*)
         strip -v $STRIP_BINARIES "$file" ;;
-      application/x-pie-executable\;*) # Relocatable binaries
+      application/x-pie-executable\;*)
         strip -v $STRIP_SHARED "$file" ;;
     esac
   done < <(find "$builddir" -type f -perm -u+x ! -name vmlinux -print0)
@@ -293,33 +265,9 @@ _package-headers() {
   ln -sr "$builddir" "$pkgdir/usr/src/$pkgbase"
 }
 
-_package-docs() {
-  pkgdesc="Documentation for the $pkgdesc kernel"
-  provides=(linux-docs)
-
-  cd $_srcname
-  local builddir="$pkgdir/usr/lib/modules/$(<version)/build"
-
-  echo "Installing documentation..."
-  local src dst
-  while read -rd '' src; do
-    dst="${src#Documentation/}"
-    dst="$builddir/Documentation/${dst#output/}"
-    install -Dm644 "$src" "$dst"
-  done < <(
-    find Documentation \( -name '.*' -o -name __pycache__ \) -prune \
-      -o \! -type d -print0
-  )
-
-  echo "Adding symlink..."
-  mkdir -p "$pkgdir/usr/share/doc"
-  ln -sr "$builddir/Documentation" "$pkgdir/usr/share/doc/$pkgbase"
-}
-
 pkgname=(
   "$pkgbase"
   "$pkgbase-headers"
-  "$pkgbase-docs"
 )
 for _p in "${pkgname[@]}"; do
   eval "package_$_p() {
