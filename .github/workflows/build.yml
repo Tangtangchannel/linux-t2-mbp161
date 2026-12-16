@@ -28,8 +28,8 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
           pacman -Syu --noconfirm --needed base-devel git sudo
           chown -R builder:builder /build
-          sudo -u builder gpg --keyserver keyserver.ubuntu.com --recv-keys 647F28654894E3BD457199BE38DBBDC86092693E 83BC8889351B5DEBBB68416EB8AC08600F108CDF || true
-          sudo -u builder bash -c 'export MAKEFLAGS="-j$(nproc)" && makepkg -s --noconfirm'
+          runuser -u builder -- gpg --keyserver keyserver.ubuntu.com --recv-keys 647F28654894E3BD457199BE38DBBDC86092693E 83BC8889351B5DEBBB68416EB8AC08600F108CDF || true
+          runuser -u builder -- bash -c 'export MAKEFLAGS="-j$(nproc)" && makepkg -s --noconfirm'
           EOF
           docker run -t -v "$PWD:/build" archlinux:latest /bin/bash /build/entrypoint.sh
 
