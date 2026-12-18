@@ -10,7 +10,7 @@
 
 pkgname=linux-t2-mbp161-tty-cjk
 pkgver=1.0.0
-pkgrel=2
+pkgrel=3
 pkgdesc='CJK TTY console for T2 Macs: kmscon on tty2-6, i915 only (gpus=primary)'
 arch=('any')
 url='https://github.com/Tangtangchannel/linux-t2-mbp161'
@@ -27,7 +27,7 @@ optdepends=(
   'uim-fep: 中文输入法（备选，P2 阶段）'
 )
 backup=('etc/kmscon/kmscon.conf')
-options=('!strip')
+options=('!strip' '!debug')
 install=tty-cjk.install
 
 # 仓库内本地文件，随 PKGBUILD 同一个 commit 走，不用固定哈希。
