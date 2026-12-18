@@ -94,7 +94,13 @@ cmd_off() {
   # 不压超时的话每个实例要等 90 秒。
   systemctl disable --now "${units[@]}" 2>/dev/null || true
   for vt in "${vts[@]}"; do
+    # systemctl disable 不会删 template 的 Alias=autovt@ 实例链接，
+    # 留着的话 logind 下次在该 VT 上还会拉起 kmsconvt@ 而不是 getty@。
+    rm -f "/etc/systemd/system/autovt@${vt}.service"
     systemctl reset-failed "kmsconvt@${vt}.service" 2>/dev/null || true
+  done
+  systemctl daemon-reload
+  for vt in "${vts[@]}"; do
     systemctl start "getty@${vt}.service" 2>/dev/null || true
   done
   echo "已停用 kmscon 并还原 agetty：${vts[*]}"

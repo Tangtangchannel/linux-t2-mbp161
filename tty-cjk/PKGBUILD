@@ -10,7 +10,7 @@
 
 pkgname=linux-t2-mbp161-tty-cjk
 pkgver=1.0.0
-pkgrel=3
+pkgrel=4
 pkgdesc='CJK TTY console for T2 Macs: kmscon on tty2-6, i915 only (gpus=primary)'
 arch=('any')
 url='https://github.com/Tangtangchannel/linux-t2-mbp161'
