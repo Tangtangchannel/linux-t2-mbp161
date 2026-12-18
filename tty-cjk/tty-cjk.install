@@ -1,0 +1,13 @@
+post_install() {
+  echo "→ 启用中文控制台（tty2–tty6）：sudo tty-cjk on"
+  echo "→ 停用并还原 agetty：        sudo tty-cjk off"
+  echo "→ 看状态：                    tty-cjk status"
+}
+
+post_upgrade() {
+  post_install
+}
+
+pre_remove() {
+  echo "→ 停用 kmsconvt@tty2..6 请先跑：sudo tty-cjk off"
+}

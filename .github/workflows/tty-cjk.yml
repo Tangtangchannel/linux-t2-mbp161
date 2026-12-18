@@ -1,0 +1,67 @@
+name: Build linux-t2-mbp161-tty-cjk package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tty-cjk/**'
+      - '.github/workflows/tty-cjk.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build in archlinux container
+        run: |
+          cat > entrypoint.sh <<'EOF'
+          cd /build/tty-cjk
+          useradd builder -m
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
+          pacman -Syu --noconfirm --needed base-devel sudo
+          chown -R builder:builder /build
+          runuser -u builder -- bash -c 'makepkg -d --noconfirm'
+          EOF
+          docker run -t -v "$PWD:/build" archlinux:latest /bin/bash /build/entrypoint.sh
+
+      - name: Restore workspace permissions & checksums
+        run: |
+          sudo chown -R "$USER:$USER" .
+          sha512sum tty-cjk/*.pkg.tar.* || true
+          ls -la tty-cjk
+
+      - name: Upload built package
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-t2-mbp161-tty-cjk-package
+          path: ${{ github.workspace }}/tty-cjk/*.pkg.tar.*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Read pkgver
+        id: tag
+        run: |
+          source tty-cjk/PKGBUILD
+          echo "tag=tty-cjk-v${pkgver}-${pkgrel}-r${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: linux-t2-mbp161-tty-cjk ${{ steps.tag.outputs.tag }}
+          prerelease: false
+          body: |
+            CJK TTY console plugin (kmscon on tty2-6, i915 only).
+
+            Install: `sudo pacman -U <file-or-url>` then `sudo tty-cjk on`
+          files: |
+            ${{ github.workspace }}/tty-cjk/*.pkg.tar.*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -30,3 +30,20 @@ installed as fallback.
 
 `linux-t2-mbp161` is installed as kernel id `t2-mbp161` (mkinitcpio preset
 `linux-t2-mbp161.preset`, UKI `/efi/EFI/Linux/arch-linux-t2-mbp161.efi`).
+
+## TTY 中文（tty-cjk 插件）
+
+内核 fbcon 字体表上限 512 字形（`drivers/tty/vt/vt.c: max_font_glyphs`），
+装不下汉字，所以中文 TTY 走用户态控制台 **kmscon**（Arch extra）。
+配套包 `linux-t2-mbp161-tty-cjk` 在 `tty-cjk/`，由
+`.github/workflows/tty-cjk.yml` 单独构建发布（纯配置包，不重编内核）：
+
+```sh
+sudo pacman -U https://github.com/Tangtangchannel/linux-t2-mbp161/releases/download/<tty-cjk-tag>/linux-t2-mbp161-tty-cjk-<ver>-any.pkg.tar.zst
+sudo tty-cjk on      # 启用 kmsconvt@tty2..tty6，tty1 留给桌面
+tty-cjk status
+sudo tty-cjk off     # 还原 agetty
+```
+
+只选 i915（`gpus=primary`，不碰 amdgpu / Touch Bar），不影响 01-igpu 与
+02-hybrid 两个启动项。详见 [`tty-cjk/README.md`](tty-cjk/README.md)。

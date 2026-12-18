@@ -1,0 +1,50 @@
+# linux-t2-mbp161-tty-cjk — CJK (Chinese) TTY console for linux-t2-mbp161
+#
+# 纯配置/脚本包：不编译、不重编内核，秒级打包。
+# 底座是 kmscon（用户态 KMS 控制台模拟器）：内核 fbcon 的字形表上限是
+# 512（drivers/tty/vt/vt.c: max_font_glyphs），装不下几千个汉字，
+# 所以中文 TTY 只能走用户态控制台。
+#
+# 只接管 tty2–tty6（tty1 留给桌面），只选 i915（gpus=primary），
+# 不碰 amdgpu 外接口、不碰 Touch Bar 的 appletbdrm。
+
+pkgname=linux-t2-mbp161-tty-cjk
+pkgver=1.0.0
+pkgrel=2
+pkgdesc='CJK TTY console for T2 Macs: kmscon on tty2-6, i915 only (gpus=primary)'
+arch=('any')
+url='https://github.com/Tangtangchannel/linux-t2-mbp161'
+license=('MIT')
+depends=(
+  kmscon
+  pango
+  fontconfig
+  ttf-dejavu
+  noto-fonts-cjk
+)
+optdepends=(
+  'fcitx5-fbterm-git: 中文输入法（AUR，P2 阶段）'
+  'uim-fep: 中文输入法（备选，P2 阶段）'
+)
+backup=('etc/kmscon/kmscon.conf')
+options=('!strip')
+install=tty-cjk.install
+
+# 仓库内本地文件，随 PKGBUILD 同一个 commit 走，不用固定哈希。
+source=(
+  tty-cjk
+  kmscon.conf
+  kmscon.toml
+  kmsconvt-timeout.conf
+  README.md
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 "$srcdir/tty-cjk" "$pkgdir/usr/bin/tty-cjk"
+  install -Dm644 "$srcdir/kmscon.conf" "$pkgdir/etc/kmscon/kmscon.conf"
+  install -Dm644 "$srcdir/kmscon.toml" "$pkgdir/usr/share/tty-cjk/kmscon.toml"
+  install -Dm644 "$srcdir/kmsconvt-timeout.conf" \
+    "$pkgdir/etc/systemd/system/kmsconvt@.service.d/timeout.conf"
+  install -Dm644 "$srcdir/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

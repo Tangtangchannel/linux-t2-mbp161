@@ -1,0 +1,19 @@
+# linux-t2-mbp161-tty-cjk — kmscon 11+ 配置（TOML）
+#
+# kmscon 11.0 把配置换成了 TOML，旧 kmscon.conf 不再读取。
+# 本文件装在 /usr/share/tty-cjk/kmscon.toml，由 `tty-cjk on` 在检测到
+# kmscon >= 11 时复制到 /etc/kmscon/kmscon.toml（并把旧 .conf 改名）。
+
+[video]
+# 只选 i915；理由见 kmscon.conf 注释
+gpus = "primary"
+
+[font]
+# v11 移除了 pango 引擎，freetype 改用「未过滤的 fontconfig 回退配置」
+# （10.1.1 起支持非等宽字体回退），CJK 可以正常出字。
+engine = "freetype"
+name = "DejaVu Sans Mono, Noto Sans Mono CJK SC"
+size = 24
+
+[keyboard]
+layout = "us"

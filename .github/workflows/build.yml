@@ -3,6 +3,12 @@ name: Build linux-t2-mbp161 package
 on:
   push:
     branches: [main]
+    # tty-cjk 是独立的纯配置包（.github/workflows/tty-cjk.yml 构建），
+    # 改它不该触发 4 小时的内核重编。
+    paths-ignore:
+      - 'tty-cjk/**'
+      - 'README.md'
+      - '.github/workflows/tty-cjk.yml'
   workflow_dispatch:
 
 jobs:

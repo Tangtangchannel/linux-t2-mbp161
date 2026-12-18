@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# tty-cjk — 在 tty2–tty6 上启用 kmscon 中文控制台（linux-t2-mbp161-tty-cjk）
+#
+#   tty-cjk on      [tty...]     写配置并启用 kmsconvt@ttyX（默认 tty2..tty6）
+#   tty-cjk off     [tty...]     停用 kmsconvt@ttyX 并还原 agetty
+#   tty-cjk status               看 kmscon 版本 / 配置 / 各 VT 状态
+#   tty-cjk preview [tty] [秒]    切到该 VT 看一眼再切回来（默认 tty2 8 秒）
+#
+# 原理：内核 fbcon 字体表上限 512 字形（drivers/tty/vt/vt.c max_font_glyphs），
+# 装不下汉字；kmscon 是用户态 KMS 控制台，用 fontconfig 字体渲染，全 Unicode。
+
+set -euo pipefail
+
+DEFAULT_VTS=(tty2 tty3 tty4 tty5 tty6)
+CONF_DIR=/etc/kmscon
+SHARE_DIR=/usr/share/tty-cjk
+
+die() { printf 'tty-cjk: %s\n' "$*" >&2; exit 1; }
+
+need_root() {
+  if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    die "需要 root：sudo tty-cjk $*"
+  fi
+}
+
+kmscon_ver() {
+  local v
+  v=$(kmscon --version 2>/dev/null | awk '{print $NF; exit}') || v=
+  [ -n "$v" ] || v=$(pacman -Q kmscon 2>/dev/null | awk '{print $2}')
+  printf '%s\n' "${v:-unknown}"
+}
+
+kmscon_major() {
+  kmscon_ver | sed 's/^[^0-9]*//' | cut -d. -f1
+}
+
+# kmscon 10.x 读 /etc/kmscon/kmscon.conf；11+ 只读 /etc/kmscon/kmscon.toml。
+# 按已安装的版本准备配置文件，避免 Arch 升级到 11 后配置静默失效（默认 gpus=all）。
+ensure_config() {
+  local major
+  major=$(kmscon_major)
+  install -d -m 755 "$CONF_DIR"
+  if [ "${major:-0}" -ge 11 ]; then
+    if [ -f "$CONF_DIR/kmscon.conf" ]; then
+      mv -f "$CONF_DIR/kmscon.conf" "$CONF_DIR/kmscon.conf.disabled"
+      echo "kmscon $major 不再读取 kmscon.conf，已改名为 kmscon.conf.disabled"
+    fi
+    if [ ! -f "$CONF_DIR/kmscon.toml" ]; then
+      install -m 644 "$SHARE_DIR/kmscon.toml" "$CONF_DIR/kmscon.toml"
+      echo "已写入 $CONF_DIR/kmscon.toml（kmscon $major）"
+    fi
+  else
+    if [ ! -f "$CONF_DIR/kmscon.conf" ]; then
+      install -m 644 "$SHARE_DIR/kmscon.conf" "$CONF_DIR/kmscon.conf"
+      echo "已写入 $CONF_DIR/kmscon.conf（kmscon $major）"
+    fi
+  fi
+}
+
+resolve_vts() {
+  local vts=("$@")
+  if [ "${#vts[@]}" -eq 0 ]; then
+    vts=("${DEFAULT_VTS[@]}")
+  fi
+  # 只允许 tty2..tty6（tty1 留给桌面）
+  local vt
+  for vt in "${vts[@]}"; do
+    case "$vt" in
+      tty[2-6]) ;;
+      *) die "只支持 tty2..tty6（tty1 留给桌面会话），收到：$vt" ;;
+    esac
+  done
+  printf '%s\n' "${vts[@]}"
+}
+
+cmd_on() {
+  need_root on
+  local vts vt units=()
+  mapfile -t vts < <(resolve_vts "$@")
+  ensure_config
+  for vt in "${vts[@]}"; do units+=("kmsconvt@${vt}.service"); done
+  systemctl enable --now "${units[@]}"
+  echo "已启用 kmscon：${vts[*]}"
+  echo "切过去看：Ctrl+Alt+F2 …（或 sudo tty-cjk preview tty2）"
+}
+
+cmd_off() {
+  need_root off
+  local vts vt units=()
+  mapfile -t vts < <(resolve_vts "$@")
+  for vt in "${vts[@]}"; do units+=("kmsconvt@${vt}.service"); done
+  # 一条命令批量停（并行 job），配合 kmsconvt@.service.d/timeout.conf 的
+  # TimeoutStopSec=5：kmscon 10.1.0 在没激活过的 VT 上不理 SIGTERM，
+  # 不压超时的话每个实例要等 90 秒。
+  systemctl disable --now "${units[@]}" 2>/dev/null || true
+  for vt in "${vts[@]}"; do
+    systemctl reset-failed "kmsconvt@${vt}.service" 2>/dev/null || true
+    systemctl start "getty@${vt}.service" 2>/dev/null || true
+  done
+  echo "已停用 kmscon 并还原 agetty：${vts[*]}"
+}
+
+cmd_status() {
+  local vt state en act
+  echo "kmscon: $(kmscon_ver)（主版本 $(kmscon_major)）"
+  if [ -f "$CONF_DIR/kmscon.toml" ]; then
+    echo "配置: $CONF_DIR/kmscon.toml (kmscon 11+ TOML)"
+  elif [ -f "$CONF_DIR/kmscon.conf" ]; then
+    echo "配置: $CONF_DIR/kmscon.conf (kmscon 10.x)"
+  else
+    echo "配置: 无（sudo tty-cjk on 会写入）"
+  fi
+  printf '%-6s %-8s %-8s\n' VT enabled active
+  for vt in "${DEFAULT_VTS[@]}"; do
+    en=$(systemctl is-enabled "kmsconvt@${vt}.service" 2>/dev/null || echo no)
+    act=$(systemctl is-active "kmsconvt@${vt}.service" 2>/dev/null || echo no)
+    printf '%-6s %-8s %-8s\n' "$vt" "$en" "$act"
+  done
+  if systemctl is-active --quiet kmsconvt@tty2.service; then
+    echo "--- journalctl -u kmsconvt@tty2（最近 6 行）---"
+    journalctl -u kmsconvt@tty2.service -n 6 --no-pager -o cat 2>/dev/null || true
+  fi
+}
+
+cmd_preview() {
+  need_root preview
+  local vt=${1:-tty2} secs=${2:-8}
+  case "$vt" in
+    tty[2-6]|tty[2-6].*) vt=${vt%%.*} ;;
+    [2-6]) vt="tty${vt}" ;;
+    *) die "用法：tty-cjk preview [tty2..tty6] [秒]" ;;
+  esac
+  systemctl is-active --quiet "kmsconvt@${vt}.service" \
+    || die "$vt 上没有在跑的 kmscon（先 sudo tty-cjk on）"
+  local prev
+  prev=$(fgconsole 2>/dev/null || echo 1)
+  chvt "${vt#tty}"
+  sleep "$secs"
+  chvt "$prev"
+  echo "已在 ${vt} 停留 ${secs}s，切回 tty${prev}"
+}
+
+usage() {
+  cat <<'EOF'
+用法：tty-cjk <命令> [参数]
+
+  on      [tty...]      写配置并启用 kmsconvt@ttyX（默认 tty2..tty6）
+  off     [tty...]      停用 kmsconvt@ttyX 并还原 agetty
+  status                看 kmscon 版本 / 配置 / 各 VT 状态
+  preview [tty] [秒]     切到该 VT 看一眼再切回来（默认 tty2 8 秒）
+
+只接管 tty2–tty6；tty1 留给桌面会话。kmscon 只打开 i915（gpus=primary）。
+EOF
+}
+
+case "${1:-}" in
+  on) shift; cmd_on "$@" ;;
+  off) shift; cmd_off "$@" ;;
+  status) cmd_status ;;
+  preview) shift; cmd_preview "$@" ;;
+  ''|-h|--help|help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac
