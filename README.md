@@ -1,6 +1,12 @@
-# MacBookPro16,1 · AMD 内屏直连实验版
+# MacBookPro16,1 · Zen + AMD 内屏直连实验版
 
-此分支构建独立的 `linux-t2-mbp161-amd` 和 `linux-t2-mbp161-amd-headers`。基于 Arch T2 7.2.3 和 [yuters e77b03f](https://github.com/yuters/mbp161-hybrid-graphics/tree/e77b03fe0902216a7544208f2988b4cd391423a1)，保留 Intel 和 Hybrid 的原有逻辑。实验分支只上传 Actions 构建产物。尚未通过真机冷启动、游戏及睡眠验证。
+此分支构建独立的 `linux-t2-mbp161-amd-zen` 和 `linux-t2-mbp161-amd-zen-headers`。基于 [Linux 7.2.3-zen1](https://github.com/zen-kernel/zen-kernel/releases/tag/v7.2.3-zen1)、T2 补丁和 [yuters e77b03f](https://github.com/yuters/mbp161-hybrid-graphics/tree/e77b03fe0902216a7544208f2988b4cd391423a1)，保留 Intel 和 Hybrid 的原有逻辑。实验分支只上传 Actions 构建产物。尚未通过真机冷启动、游戏及睡眠验证。
+
+## Zen 版本
+
+在干净的 Linux 7.2.3 上应用完整 Zen 官方补丁，再按顺序应用 T2、yuters 和 AMD 补丁。Zen 已含用户命名空间开关并设置内核版本后缀，故不重复叠加 Arch 的同类修改。保留原来的用户命名空间策略。
+
+启用 `CONFIG_ZEN_INTERACTIVE=y`，保留 EEVDF、动态抢占、1000 Hz 和 Intel P-state。未启用可选的 BMQ/PDS 调度器。桌面响应、游戏帧时间、功耗和睡眠恢复都需要在相同 DPM 策略下与[已启动过的 AMD 版](https://github.com/Tangtangchannel/linux-t2-mbp161/tree/experimental/amd-direct)比较。Zen 也修改了 AMDGPU 显存管理，请留意外屏、显存压力和游戏切换场景。
 
 ## 改动
 
@@ -18,18 +24,19 @@
 ```sh
 sha512sum -c SHA512SUMS
 bash tools/amd-direct.sh preview
-sudo pacman -U ./linux-t2-mbp161-amd-[0-9]*-x86_64.pkg.tar.zst
+sudo pacman -U ./linux-t2-mbp161-amd-zen-[0-9]*-x86_64.pkg.tar.zst
 sudo bash tools/amd-direct.sh stage
 ```
 
 如需 DKMS，再安装同一构建的 headers。脚本沿用 Hybrid 的根分区参数，去掉 quiet、splash 和 Intel 强制路由。它会将同一命令行写入 UKI 与独立菜单项，校验 UKI 内核和参数，拒绝覆盖已有文件。它不会修改默认项、自动重启或更新旧实验镜像。该脚本面向这台机器的简单命令行，遇到引号或其他显示相关参数会停止。内核若更新，需要重新生成匹配的 UKI。
 
-重启时手动选择 **Arch Linux (MBP16,1 AMD direct test)** 一次。若黑屏，通过原启动菜单选 01 或 02 恢复。保留故障启动日志，回到其他内核后将下方 `-b` 改成对应的 `-b -1` 或启动 ID。
+重启时手动选择 **Arch Linux (MBP16,1 AMD Zen test)** 一次。若黑屏，通过原启动菜单选 01 或 02 恢复。保留故障启动日志，回到其他内核后将下方 `-b` 改成对应的 `-b -1` 或启动 ID。
 
 ## 验收
 
 ```sh
 uname -r
+zgrep -E '^CONFIG_(ZEN_INTERACTIVE|PREEMPT_DYNAMIC|HZ|X86_INTEL_PSTATE)=' /proc/config.gz
 journalctl -k -b -g 'AMD direct panel|UCLK level|SMU|RA24|ring.*timeout|GPU reset'
 grep -H . /sys/class/drm/card*-eDP-*/{status,enabled}
 readlink -f /sys/class/drm/card*-eDP-*/device
@@ -37,10 +44,10 @@ cat /sys/bus/pci/devices/0000:03:00.0/{pp_dpm_mclk,power_dpm_force_performance_l
 lsmod | grep -E 'amdgpu|i915'
 ```
 
-确认内核名以 `-t2-mbp161-amd` 结尾，内部 AMD eDP 为 connected 且 enabled，i915 未加载，能看到登录界面与 Plasma，亮度可调，且无 RA24 或 SMU 超时。先检查是否有 udev 规则将 DPM 设成 low，脚本不修改现有电源策略。之后分别验证外接显示、重复冷启动、游戏负载和睡眠恢复。仅测通编译或单次桌面不能代表稳定。
+确认内核名以 `-t2-mbp161-amd-zen` 结尾，内部 AMD eDP 为 connected 且 enabled，i915 未加载，能看到登录界面与 Plasma，亮度可调，且无 RA24 或 SMU 超时。先检查是否有 udev 规则将 DPM 设成 low，脚本不修改现有电源策略。之后分别验证外接显示、重复冷启动、游戏负载和睡眠恢复。仅测通编译或单次桌面不能代表稳定。
 
 ## 回退
 
-从原来的 01 或 02 启动。只删除本脚本新增的 `/efi/loader/entries/04-amd-direct.conf` 和 `/efi/EFI/Arch/arch-linux-t2-mbp161-amd.efi`，再用 `pacman -R` 移除实验包和已安装的实验 headers。不要删除原来的内核或 EFI 文件。
+从原来的 01 或 02 启动。只删除本脚本新增的 `/efi/loader/entries/05-amd-zen.conf` 和 `/efi/EFI/Arch/arch-linux-t2-mbp161-amd-zen.efi`，再用 `pacman -R` 移除实验包和已安装的实验 headers。不要删除原来的内核或 EFI 文件。
 
 [原版构建说明和 TTY 中文插件](https://github.com/Tangtangchannel/linux-t2-mbp161/tree/main)仍在 main。TTY 插件原先面向 Intel，未在本模式验证。

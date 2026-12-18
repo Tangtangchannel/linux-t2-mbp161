@@ -1,15 +1,15 @@
-# linux-t2-mbp161-amd — stock Watanare linux-t2 7.2.3.arch1-1 plus yuters e77b03f
+# linux-t2-mbp161-amd-zen — Linux 7.2.3 with Zen 1, T2 plus yuters e77b03f
 # hybrid patches 0001–0005 + AMD 0001–0004. Installs alongside both stable packages.
 #
 # Upstream packaging: NoaHimesaka1873/linux-t2-arch @ vendored (v7.2.3.arch1-1)
 # Patches: yuters/mbp161-hybrid-graphics e77b03fe0902216a7544208f2988b4cd391423a1
 # Do not use yuters main (Falcon / panel-on-AMD).
 
-pkgbase=linux-t2-mbp161-amd
-pkgver=7.2.3.arch1
+pkgbase=linux-t2-mbp161-amd-zen
+pkgver=7.2.3.zen1
 pkgrel=1
-pkgdesc='Linux for T2 Macs + MacBookPro16,1 experimental AMD direct, trained UCLK and RA24'
-url='https://github.com/archlinux/linux'
+pkgdesc='Linux Zen for T2 Macs + MacBookPro16,1 experimental AMD direct, trained UCLK and RA24'
+url='https://github.com/zen-kernel/zen-kernel'
 arch=(
   x86_64
 )
@@ -44,6 +44,7 @@ source=(
   https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/${_srcname}.tar.{xz,sign}
   $url/releases/download/$_srctag/linux-$_srctag.patch.zst{,.sig}
 
+  # Zen already includes the userns sysctl. Do not stack the Arch patch.
   # t2linux Patches
   patches::git+https://github.com/t2linux/linux-t2-patches#commit=${T2_PATCH_HASH}
 
@@ -68,7 +69,7 @@ validpgpkeys=(
 )
 sha256sums=('8ba259e8e7b13ec6ef0941c8a39ad90b24bd4a4d6c0010ba6bafb794550ecd03'
             'SKIP'
-            '8c917e7ba5cbd93491f18d11d6adbdcb1ea64fd6f8b47a0fce5d04a0ac9aa4f6'
+            '3fd7f807ee6325eaedffcd4e186e8c67f335cce973eb2d5c8eabd906846ad61b'
             'SKIP'
             'ccd8100efba229ff3cbe160e4aabd76d7c649086616d22898fcc58ca9c22dd96'
             '1b4b0553611305c99620571b42a8799d3f62bcfc7232bcbdcd1304c6c3cceda2'
@@ -83,7 +84,7 @@ sha256sums=('8ba259e8e7b13ec6ef0941c8a39ad90b24bd4a4d6c0010ba6bafb794550ecd03'
 sha256sums_x86_64=('09bf2e22e995baf6a2c38079cfb5ad896d4e10aa47af60864c2dd36d5cb9e25c')
 b2sums=('a1d10f1b4422f55c9c87fec0d319fd3dfaf8992f40f9c3d6da1d74e6e78ef220c24cdcd5b689070fb4a287070d1cb3659dc9ea79e5500027854f32c1326c67f7'
         'SKIP'
-        'ee03773babee5126fb061bd7c9fb3b402c6bc96d49bce0a91a8b7a37f544b89ed38b2f4f71543dea355c965a80dfc264e9c6625da7ee5e3e7ada91441f4cf52c'
+        'fab161a7f056dc4480f7272a6f648d62316506bbdf1cc587138ebdff860450db05a7b02c6ab12d1fb993a0d764abd08efb281c527a24b3e481ba8c04aabe7800'
         'SKIP'
         'e2184179a17b4c4ddaae1385b255491c5a2655fe5cda6e0d9e03dae45e15d271cd9ba67453a17a611f234560ddc2c4ba6db3f5e2b380711561b34848c8c202d5'
         'SKIP'
@@ -108,41 +109,35 @@ prepare() {
   echo "-$pkgrel" > localversion.20-pkgrel
   echo "${pkgbase#linux}" > localversion.30-pkgname
 
-  t2linux_patches=$(ls $srcdir/patches | grep -e \.patch$)
-  mv $srcdir/patches/*.patch $srcdir/
-  local src
-  for src in "${source[@]}" $t2linux_patches; do
-    src="${src%%::*}"
-    src="${src##*/}"
-    src="${src%.zst}"
-    [[ $src = *.patch ]] || continue
-    [[ $src = yuters-* || $src = amd-* ]] && continue
-    echo "Applying patch $src..."
-    patch -Np1 < "../$src"
+  # Keep upstream Zen first. Its EXTRAVERSION and userns sysctl replace Arch's.
+  local patchfile
+  patch --batch -F0 -Np1 < "$srcdir/linux-$_srctag.patch" || return 1
+  for patchfile in "$srcdir"/patches/*.patch "$srcdir"/yuters-000*.patch; do
+    echo "Applying ${patchfile##*/}..."
+    patch --batch -Np1 < "$patchfile" || return 1
   done
-
-  echo "Applying yuters e77b03f patches (after t2linux)..."
-  local yp
-  for yp in "$srcdir"/yuters-000*.patch; do
-    echo "Applying ${yp##*/}..."
-    patch -Np1 < "$yp"
-  done
-
-  for yp in "${source[@]}"; do
-    [[ $yp = amd-*.patch ]] || continue
-    echo "Applying ${yp##*/}..."
-    patch --batch -F0 -Np1 < "$srcdir/$yp" || return 1
+  for patchfile in "${source[@]}"; do
+    [[ $patchfile = amd-*.patch ]] || continue
+    echo "Applying $patchfile..."
+    patch --batch -F0 -Np1 < "$srcdir/$patchfile" || return 1
   done
 
   echo "Setting config..."
   cp ../config.$CARCH .config
   cat $srcdir/patches/extra_config >> .config
-  # Sleep/USB-C test kernel: skip in-tree Rust (stock linux-t2 keeps it).
-  ./scripts/config --file .config --disable RUST
+  # Keep the existing scheduler and namespace policy with Zen desktop tuning.
+  ./scripts/config --file .config --disable RUST --enable ZEN_INTERACTIVE \
+    --disable SCHED_ALT --enable USER_NS_UNPRIVILEGED
   make olddefconfig
+  local option
+  for option in ZEN_INTERACTIVE=y USER_NS_UNPRIVILEGED=y PREEMPT_DYNAMIC=y \
+      HZ=1000 DRM_AMDGPU=m DRM_I915=m APPLE_GMUX=m T2BCE_VHCI=m; do
+    grep -qx "CONFIG_$option" .config || { echo "Missing $option" >&2; return 1; }
+  done
   diff -u ../config.$CARCH .config || :
 
   make -s kernelrelease > version
+  [[ $(<version) == "${pkgver%.*}-${pkgver##*.}-Watanare-T2-$pkgrel${pkgbase#linux}" ]] || return 1
   echo "Prepared $pkgbase version $(<version)"
 }
 

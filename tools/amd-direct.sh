@@ -2,9 +2,9 @@
 # Build a separate UKI from the installed experimental package. Never change the default.
 set -euo pipefail
 die() { echo "$*" >&2; exit 1; }
-efi=/EFI/Arch/arch-linux-t2-mbp161-amd.efi
-entry=/efi/loader/entries/04-amd-direct.conf
-pkg=linux-t2-mbp161-amd
+efi=/EFI/Arch/arch-linux-t2-mbp161-amd-zen.efi
+entry=/efi/loader/entries/05-amd-zen.conf
+pkg=linux-t2-mbp161-amd-zen
 
 read_options() {
     local -a lines args
@@ -27,7 +27,7 @@ read_options() {
     opts+=(apple_gmux.force_dis=1 module_blacklist=i915)
 }
 print_entry() {
-    printf 'title Arch Linux (MBP16,1 AMD direct test)\nefi %s\noptions %s\n' "$efi" "${opts[*]}"
+    printf 'title Arch Linux (MBP16,1 AMD Zen test)\nefi %s\noptions %s\n' "$efi" "${opts[*]}"
 }
 case ${1:-} in
     preview) read_options "${2:-/efi/loader/entries/02-hybrid.conf}"; print_entry; exit ;;
@@ -44,7 +44,7 @@ pci=/sys/bus/pci/devices/0000:03:00.0
 [[ $(<"$pci/vendor") == 0x1002 && $(<"$pci/device") == 0x7340 &&
    $(<"$pci/subsystem_vendor") == 0x106b && $(<"$pci/subsystem_device") == 0x0210 &&
    $(<"$pci/revision") == 0x43 ]] || die 'Unexpected Radeon board'
-kernels=(/usr/lib/modules/*-t2-mbp161-amd/vmlinuz)
+kernels=(/usr/lib/modules/*-t2-mbp161-amd-zen/vmlinuz)
 (( ${#kernels[@]} == 1 )) && [[ -f ${kernels[0]} ]] || die "Install one $pkg package first"
 dir=${kernels[0]%/*}
 [[ $(<"$dir/pkgbase") == "$pkg" ]] || die 'Unexpected kernel package'

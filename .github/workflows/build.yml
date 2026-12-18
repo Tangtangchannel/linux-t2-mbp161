@@ -1,8 +1,8 @@
-name: Build linux-t2-mbp161-amd (experimental)
+name: Build linux-t2-mbp161-amd-zen (experimental)
 
 on:
   push:
-    branches: [experimental/amd-direct]
+    branches: [experimental/amd-zen]
     # tty-cjk 是独立的纯配置包（.github/workflows/tty-cjk.yml 构建），
     # 改它不该触发 4 小时的内核重编。
     paths-ignore:
@@ -50,7 +50,7 @@ jobs:
       - name: Upload built packages
         uses: actions/upload-artifact@v4
         with:
-          name: linux-t2-mbp161-amd-packages
+          name: linux-t2-mbp161-amd-zen-packages
           path: |
             *.pkg.tar.zst
             SHA512SUMS
