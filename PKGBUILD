@@ -7,8 +7,8 @@
 
 pkgbase=linux-t2-mbp161-amd-zen
 pkgver=7.2.3.zen1
-pkgrel=1
-pkgdesc='Linux Zen for T2 Macs + MacBookPro16,1 experimental AMD direct, trained UCLK and RA24'
+pkgrel=2
+pkgdesc='Linux Zen for T2 Macs with BMQ, BBRv3 and MacBookPro16,1 AMD direct, trained UCLK and RA24'
 url='https://github.com/zen-kernel/zen-kernel'
 arch=(
   x86_64
@@ -125,14 +125,19 @@ prepare() {
   echo "Setting config..."
   cp ../config.$CARCH .config
   cat $srcdir/patches/extra_config >> .config
-  # Keep the existing scheduler and namespace policy with Zen desktop tuning.
+  # BMQ replaces the normal scheduler. BBR3 must be built in to be the TCP default.
   ./scripts/config --file .config --disable RUST --enable ZEN_INTERACTIVE \
-    --disable SCHED_ALT --enable USER_NS_UNPRIVILEGED
+    --enable USER_NS_UNPRIVILEGED \
+    --enable SCHED_ALT --disable SCHED_PDS --enable SCHED_BMQ \
+    --enable TCP_CONG_ADVANCED --enable TCP_CONG_BBR3 \
+    --disable DEFAULT_CUBIC --enable DEFAULT_BBR3
   make olddefconfig
   local option
   for option in ZEN_INTERACTIVE=y USER_NS_UNPRIVILEGED=y PREEMPT_DYNAMIC=y \
+      SCHED_ALT=y SCHED_BMQ=y TCP_CONG_BBR3=y DEFAULT_BBR3=y 'DEFAULT_TCP_CONG="bbr3"' \
+      X86_INTEL_PSTATE=y TCP_CONG_CUBIC=y \
       HZ=1000 DRM_AMDGPU=m DRM_I915=m APPLE_GMUX=m T2BCE_VHCI=m; do
-    grep -qx "CONFIG_$option" .config || { echo "Missing $option" >&2; return 1; }
+    grep -Fqx "CONFIG_$option" .config || { echo "Missing $option" >&2; return 1; }
   done
   diff -u ../config.$CARCH .config || :
 

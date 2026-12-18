@@ -1,4 +1,4 @@
-# MacBookPro16,1 · Zen + AMD 内屏直连实验版
+# MacBookPro16,1 · Zen + BMQ + BBRv3 · AMD 内屏直连实验版
 
 此分支构建独立的 `linux-t2-mbp161-amd-zen` 和 `linux-t2-mbp161-amd-zen-headers`。基于 [Linux 7.2.3-zen1](https://github.com/zen-kernel/zen-kernel/releases/tag/v7.2.3-zen1)、T2 补丁和 [yuters e77b03f](https://github.com/yuters/mbp161-hybrid-graphics/tree/e77b03fe0902216a7544208f2988b4cd391423a1)，保留 Intel 和 Hybrid 的原有逻辑。实验分支只上传 Actions 构建产物。尚未通过真机冷启动、游戏及睡眠验证。
 
@@ -6,7 +6,11 @@
 
 在干净的 Linux 7.2.3 上应用完整 Zen 官方补丁，再按顺序应用 T2、yuters 和 AMD 补丁。Zen 已含用户命名空间开关并设置内核版本后缀，故不重复叠加 Arch 的同类修改。保留原来的用户命名空间策略。
 
-启用 `CONFIG_ZEN_INTERACTIVE=y`，保留 EEVDF、动态抢占、1000 Hz 和 Intel P-state。未启用可选的 BMQ/PDS 调度器。桌面响应、游戏帧时间、功耗和睡眠恢复都需要在相同 DPM 策略下与[已启动过的 AMD 版](https://github.com/Tangtangchannel/linux-t2-mbp161/tree/experimental/amd-direct)比较。Zen 也修改了 AMDGPU 显存管理，请留意外屏、显存压力和游戏切换场景。
+从 `7.2.3.zen1-2` 起，普通任务使用 BMQ 调度。保留 Zen Interactive、动态抢占、1000 Hz 和 Intel P-state。BMQ 在编译时选定，本版不提供 EEVDF、PDS、sched_ext 或自动进程分组。需要 EEVDF 时可启动原 AMD 版。
+
+BBRv3 内建，默认用于新建 TCP 连接，算法名称为 `bbr3`。无需加载模块或添加 sysctl 文件。保留 CUBIC 以便对照测试。系统或网络命名空间的设置可以覆盖内核默认值。此变更不改变 UDP 的传输行为。
+
+CI 检查最终 headers 包中的配置，并将其作为 `kernel.config` 随包上传。请确认选用带 `bmq-bbr3` 的构建产物。比较游戏帧时间和功耗时，请让两个内核使用相同的 GPU DPM 策略。
 
 ## 改动
 
@@ -36,13 +40,16 @@ sudo bash tools/amd-direct.sh stage
 
 ```sh
 uname -r
-zgrep -E '^CONFIG_(ZEN_INTERACTIVE|PREEMPT_DYNAMIC|HZ|X86_INTEL_PSTATE)=' /proc/config.gz
+zgrep -E '^CONFIG_(ZEN_INTERACTIVE|PREEMPT_DYNAMIC|HZ|X86_INTEL_PSTATE|SCHED_ALT|SCHED_BMQ|TCP_CONG_BBR3|DEFAULT_BBR3|DEFAULT_TCP_CONG)=' /proc/config.gz
+sysctl net.ipv4.tcp_congestion_control net.ipv4.tcp_available_congestion_control
 journalctl -k -b -g 'AMD direct panel|UCLK level|SMU|RA24|ring.*timeout|GPU reset'
 grep -H . /sys/class/drm/card*-eDP-*/{status,enabled}
 readlink -f /sys/class/drm/card*-eDP-*/device
 cat /sys/bus/pci/devices/0000:03:00.0/{pp_dpm_mclk,power_dpm_force_performance_level}
 lsmod | grep -E 'amdgpu|i915'
 ```
+
+确认 `CONFIG_SCHED_BMQ=y`，且 `net.ipv4.tcp_congestion_control` 为 `bbr3`。若 `CONFIG_DEFAULT_TCP_CONG="bbr3"` 但运行时算法不同，请检查 sysctl 覆盖项。
 
 确认内核名以 `-t2-mbp161-amd-zen` 结尾，内部 AMD eDP 为 connected 且 enabled，i915 未加载，能看到登录界面与 Plasma，亮度可调，且无 RA24 或 SMU 超时。先检查是否有 udev 规则将 DPM 设成 low，脚本不修改现有电源策略。之后分别验证外接显示、重复冷启动、游戏负载和睡眠恢复。仅测通编译或单次桌面不能代表稳定。
 

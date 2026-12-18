@@ -1,4 +1,4 @@
-name: Build linux-t2-mbp161-amd-zen (experimental)
+name: Build linux-t2-mbp161-amd-zen (BMQ + BBRv3)
 
 on:
   push:
@@ -38,21 +38,24 @@ jobs:
           runuser -u builder -- gpg --keyserver keyserver.ubuntu.com --recv-keys 647F28654894E3BD457199BE38DBBDC86092693E 83BC8889351B5DEBBB68416EB8AC08600F108CDF || true
           runuser -u builder -- bash tests/amd-direct.sh
           runuser -u builder -- bash -c 'export MAKEFLAGS="-j$(nproc)" && makepkg -s --noconfirm'
+          bsdtar -xOf linux-t2-mbp161-amd-zen-headers-*.pkg.tar.zst 'usr/lib/modules/*/build/.config' > kernel.config
+          bash tests/zen-defaults.sh kernel.config
           EOF
           docker run -t -v "$PWD:/build" archlinux:latest /bin/bash /build/entrypoint.sh
 
       - name: Restore workspace permissions & checksums
         run: |
           sudo chown -R "$USER:$USER" .
-          sha512sum *.pkg.tar.zst > SHA512SUMS
+          sha512sum *.pkg.tar.zst kernel.config > SHA512SUMS
           ls -la
 
       - name: Upload built packages
         uses: actions/upload-artifact@v4
         with:
-          name: linux-t2-mbp161-amd-zen-packages
+          name: linux-t2-mbp161-amd-zen-bmq-bbr3-packages
           path: |
             *.pkg.tar.zst
+            kernel.config
             SHA512SUMS
             tools/amd-direct.sh
             README.md
