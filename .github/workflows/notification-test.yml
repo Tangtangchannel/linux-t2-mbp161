@@ -1,0 +1,13 @@
+name: T2 Linux 通知测试
+run-name: T2 Linux 手机通知测试
+on:
+  push:
+    branches: [ci/notification-test]
+permissions: {}
+jobs:
+  notification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: 测试消息
+        run: echo "T2 Linux 通知测试成功，未执行内核构建。"
