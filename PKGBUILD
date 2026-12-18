@@ -1,14 +1,14 @@
-# linux-t2-mbp161 — stock Watanare linux-t2 7.2.3.arch1-1 plus yuters e77b03f
-# Intel-primary patches 0001–0005. Does not replace linux-t2.
+# linux-t2-mbp161-amd — stock Watanare linux-t2 7.2.3.arch1-1 plus yuters e77b03f
+# hybrid patches 0001–0005 + AMD 0001–0004. Installs alongside both stable packages.
 #
 # Upstream packaging: NoaHimesaka1873/linux-t2-arch @ vendored (v7.2.3.arch1-1)
 # Patches: yuters/mbp161-hybrid-graphics e77b03fe0902216a7544208f2988b4cd391423a1
 # Do not use yuters main (Falcon / panel-on-AMD).
 
-pkgbase=linux-t2-mbp161
+pkgbase=linux-t2-mbp161-amd
 pkgver=7.2.3.arch1
 pkgrel=1
-pkgdesc='Linux for T2 Macs + MacBookPro16,1 Intel-primary s2idle/USB-C (yuters e77b03f)'
+pkgdesc='Linux for T2 Macs + MacBookPro16,1 experimental AMD direct, trained UCLK and RA24'
 url='https://github.com/archlinux/linux'
 arch=(
   x86_64
@@ -53,6 +53,12 @@ source=(
   yuters-0003-amdgpu-dm-skip-ghost-edp.patch
   yuters-0004-pci-pm-s2idle-bypass-mbp161.patch
   yuters-0005-titan-ridge-type3-power-sequence.patch
+
+  # AMD backports and opt-in panel routing, after the hybrid patches
+  amd-0001-trained-uclk.patch
+  amd-0002-ra24.patch
+  amd-0003-dce-crossbar.patch
+  amd-0004-gmux-direct.patch
 )
 source_x86_64=(config.x86_64)
 validpgpkeys=(
@@ -69,7 +75,11 @@ sha256sums=('8ba259e8e7b13ec6ef0941c8a39ad90b24bd4a4d6c0010ba6bafb794550ecd03'
             '0013d9db157f066c8d6f87566ee0e767bf525fdd6101cac9aa78945804d524c1'
             '941bcefd59069c29a27e07118f600b63b80d65cf4cb41e66d415a29b5f54e7ed'
             'ee5181ef36d464c67bcc22f96f68e63995ca3222c57a9ff6358997279e4398ab'
-            '4c97cf2495d7a53c827836ef7ce3d6786274c3d79da23393a1cb05961e9562dd')
+            '4c97cf2495d7a53c827836ef7ce3d6786274c3d79da23393a1cb05961e9562dd'
+            'd72b55e4f8e1c3874d901f756c0e5f39b3daea65c6b46bac7dabea72c299ca47'
+            '28be2212ad1113e101892d53975e643bdc5026da8dc7ea9d0821406df0859612'
+            '3e32c0eac2b4c55ef62b4ff625946d8c6051f40559a15a45e6861a9d07ae4003'
+            '0de14cc6002e7af9e9f67eb5cc6386c8b60c1d2c6889c335bf471cd66b305c74')
 sha256sums_x86_64=('09bf2e22e995baf6a2c38079cfb5ad896d4e10aa47af60864c2dd36d5cb9e25c')
 b2sums=('a1d10f1b4422f55c9c87fec0d319fd3dfaf8992f40f9c3d6da1d74e6e78ef220c24cdcd5b689070fb4a287070d1cb3659dc9ea79e5500027854f32c1326c67f7'
         'SKIP'
@@ -80,7 +90,11 @@ b2sums=('a1d10f1b4422f55c9c87fec0d319fd3dfaf8992f40f9c3d6da1d74e6e78ef220c24cdcd
         'SKIP'
         'SKIP'
         'SKIP'
-        'SKIP')
+        'SKIP'
+            '3192f4e07a53383a637752d81184a952ffc90df761608e8ae2121207c19b26b05490a1b377e8cf0b3d3caf0067b9e2c655ee7e8324fa3a0e2cc0f46c6b0a03c0'
+            'b9fc9db24060bb9bc9448425582e1a30b3d0cf7b25a3fd2f2d7d511e91aa91bd912ef9a55084de208f4b763c8853c4ea2098d0e102c1c72d6407385457a4475c'
+            '86c24f57a459975a04da09314b08365372028e925147db43221c742dd39c799f640b447c79a8749d9fd3e5745277cdb2768e865f850960c63fd82839722e3edb'
+            'cbb6993d34826fed9252f52f355129b67e75448e85657dad8a4c1e91fa340cf02f1c63cbe5baf2ac448649bec570ede3de794ca316788ef8eea58124f7e986ea')
 b2sums_x86_64=('da56ce9b2f28b75436c52afbc16913027796d98b467575920d82e15fb626689438e69cc07fedde77a96f2cb2ce10b510a873c43f43105ccec9a44e656b0624e1')
 
 export KBUILD_BUILD_TIMESTAMP="$(date -Ru${SOURCE_DATE_EPOCH:+d @$SOURCE_DATE_EPOCH})"
@@ -102,7 +116,7 @@ prepare() {
     src="${src##*/}"
     src="${src%.zst}"
     [[ $src = *.patch ]] || continue
-    [[ $src = yuters-* ]] && continue
+    [[ $src = yuters-* || $src = amd-* ]] && continue
     echo "Applying patch $src..."
     patch -Np1 < "../$src"
   done
@@ -112,6 +126,12 @@ prepare() {
   for yp in "$srcdir"/yuters-000*.patch; do
     echo "Applying ${yp##*/}..."
     patch -Np1 < "$yp"
+  done
+
+  for yp in "${source[@]}"; do
+    [[ $yp = amd-*.patch ]] || continue
+    echo "Applying ${yp##*/}..."
+    patch --batch -F0 -Np1 < "$srcdir/$yp" || return 1
   done
 
   echo "Setting config..."

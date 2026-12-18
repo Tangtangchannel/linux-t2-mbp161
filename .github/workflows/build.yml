@@ -1,8 +1,8 @@
-name: Build linux-t2-mbp161 package
+name: Build linux-t2-mbp161-amd (experimental)
 
 on:
   push:
-    branches: [main]
+    branches: [experimental/amd-direct]
     # tty-cjk 是独立的纯配置包（.github/workflows/tty-cjk.yml 构建），
     # 改它不该触发 4 小时的内核重编。
     paths-ignore:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,12 +29,14 @@ jobs:
       - name: Build in archlinux container
         run: |
           cat > entrypoint.sh <<'EOF'
+          set -eo pipefail
           cd /build
           useradd builder -m
           echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
           pacman -Syu --noconfirm --needed base-devel git sudo
           chown -R builder:builder /build
           runuser -u builder -- gpg --keyserver keyserver.ubuntu.com --recv-keys 647F28654894E3BD457199BE38DBBDC86092693E 83BC8889351B5DEBBB68416EB8AC08600F108CDF || true
+          runuser -u builder -- bash tests/amd-direct.sh
           runuser -u builder -- bash -c 'export MAKEFLAGS="-j$(nproc)" && makepkg -s --noconfirm'
           EOF
           docker run -t -v "$PWD:/build" archlinux:latest /bin/bash /build/entrypoint.sh
@@ -42,35 +44,17 @@ jobs:
       - name: Restore workspace permissions & checksums
         run: |
           sudo chown -R "$USER:$USER" .
-          sha512sum *.pkg.tar.* || true
+          sha512sum *.pkg.tar.zst > SHA512SUMS
           ls -la
 
       - name: Upload built packages
         uses: actions/upload-artifact@v4
         with:
-          name: linux-t2-mbp161-packages
-          path: ${{ github.workspace }}/*.pkg.tar.*
+          name: linux-t2-mbp161-amd-packages
+          path: |
+            *.pkg.tar.zst
+            SHA512SUMS
+            tools/amd-direct.sh
+            README.md
           if-no-files-found: error
           retention-days: 30
-
-      - name: Read pkgver
-        id: tag
-        run: |
-          source PKGBUILD
-          echo "tag=${pkgver}-${pkgrel}-r${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-
-      - name: Publish release
-        if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.tag.outputs.tag }}
-          name: linux-t2-mbp161 ${{ steps.tag.outputs.tag }}
-          prerelease: false
-          body: |
-            Auto-built by GitHub Actions.
-
-            Install with: `sudo pacman -U <file-or-url>` (replace `linux-t2` / `linux-t2-headers`).
-          files: |
-            ${{ github.workspace }}/*.pkg.tar.*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
