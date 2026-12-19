@@ -23,7 +23,7 @@ jobs:
             cd /build
             runuser -u builder -- makepkg --noconfirm
             pacman -Q kwin qt6-base kcoreaddons > versions.txt
-            bsdtar -xOf *.pkg.tar.zst usr/lib/qt6/plugins/kwin/effects/plugins/cua_kwin_target_helper.so > /tmp/helper.so
+            bsdtar -xOf cua-kwin-target-helper-[0-9]*.pkg.tar.zst usr/lib/qt6/plugins/kwin/effects/plugins/cua_kwin_target_helper.so > /tmp/helper.so
             readelf -d /tmp/helper.so | grep libkwin
             sha256sum *.pkg.tar.zst versions.txt > SHA256SUMS
           '

@@ -5,6 +5,7 @@ pkgdesc='Cua KWin target identity and foreground input gate (protocol 2)'
 arch=(x86_64)
 url=https://github.com/trycua/cua/tree/main/libs/cua-driver/kwin-target-helper
 license=(MIT)
+options=(!debug)
 depends=('kwin>=6.8.4' 'qt6-base>=6.12.1' kcoreaddons)
 makedepends=(cmake extra-cmake-modules vulkan-headers ninja)
 _commit=618b5ee7e4fbf28a22a90fc645048a247b545dc8
