@@ -1,0 +1,96 @@
+#!/usr/bin/python3
+"""GPU selection for the dual-GPU MacBookPro16,1. Never writes to the mux."""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+PCI = Path('/sys/bus/pci/devices')
+CARDS = {'amd': ('0000:03:00.0', '1002:7340'), 'intel': ('0000:00:02.0', '8086:3e9b')}
+
+def render_node(card, root=PCI):
+    slot, expected = CARDS[card]
+    path = root / slot
+    try:
+        ids = ':'.join((path/key).read_text().strip().removeprefix('0x') for key in ('vendor','device'))
+        nodes = list((path/'drm').glob('renderD[0-9]*'))
+    except OSError:
+        return None
+    if ids == expected and len(nodes) == 1:
+        return '/dev/dri/' + nodes[0].name
+    return None
+
+def automatic(root=PCI):
+    owners = []
+    for card, (slot, _) in CARDS.items():
+        if render_node(card,root) and any(f.read_text().strip() == 'enabled' for f in
+                (root/slot/'drm').glob('card*/card*-*/enabled')):
+            owners.append(card)
+    if len(owners) != 1:
+        raise RuntimeError('无法确定唯一的活动输出显卡，保持当前设置')
+    return owners[0]
+
+def launch_env(card, base, root=PCI):
+    if not render_node(card, root):
+        raise RuntimeError(f'{card} 无可用渲染节点，未启动程序')
+    slot, ids = CARDS[card]
+    env = dict(base)
+    for key in ('LIBVA_DRIVER_NAME','VK_DRIVER_FILES','VK_ICD_FILENAMES','MESA_LOADER_DRIVER_OVERRIDE'):
+        env.pop(key, None)
+    env['DRI_PRIME'] = 'pci-' + slot.replace(':','_').replace('.','_')
+    env['MESA_VK_DEVICE_SELECT'] = ids + '!'
+    return env
+
+def dbus(method, *args):
+    cmd = ['qdbus6','org.kde.KWin','/Compositor','org.kde.kwin.Compositing.'+method,*args]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=6)
+    if r.returncode:
+        raise RuntimeError('KWin 切换接口不可用，请检查补丁和会话')
+    return r.stdout.strip()
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('action',choices=['status','amd','intel','auto','run'])
+    cli.add_argument('args',nargs=argparse.REMAINDER)
+    opts = cli.parse_args()
+    if opts.action == 'status':
+        for k in CARDS:
+            print(k,render_node(k) or '未启用')
+        try:
+            print('KWin',dbus('primaryGpuPath'))
+        except (RuntimeError,OSError,subprocess.TimeoutExpired):
+            print('KWin 未提供切换接口')
+        return
+    if opts.action == 'run':
+        if len(opts.args)<2 or opts.args[0] not in CARDS:
+            cli.error('t2-gpu run amd|intel COMMAND [ARGS...]')
+        card, command, *args = opts.args
+        env = launch_env(card, os.environ)
+        if not os.access(render_node(card),os.R_OK|os.W_OK):
+            raise RuntimeError('当前会话无权使用目标 GPU')
+        os.execvpe(command, [command,*args], env)
+    if opts.args:
+        cli.error('不接受附加参数')
+    card = automatic() if opts.action == 'auto' else opts.action
+    node = render_node(card)
+    if not node or not all(render_node(k) for k in CARDS):
+        raise RuntimeError('切换合成器需要两张可用显卡')
+    if dbus('primaryGpuPath') == node:
+        print('当前已使用',card)
+        return
+    if not sys.stdin.isatty():
+        raise RuntimeError('请在交互终端中试切换')
+    if dbus('tryPrimaryGpu',node) != 'true':
+        raise RuntimeError('KWin 拒绝切换或目标初始化失败')
+    if input('确认桌面正常？15 秒内输入 yes 保留，否则自动回退 > ').strip() != 'yes':
+        raise RuntimeError('未确认，等待 KWin 自动回退')
+    if dbus('confirmPrimaryGpu',node) != 'true' or dbus('primaryGpuPath') != node:
+        raise RuntimeError('确认失败或已超时，请查看状态')
+    print('KWin',node)
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, EOFError, subprocess.TimeoutExpired) as e:
+        sys.exit(str(e))

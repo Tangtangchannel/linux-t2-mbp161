@@ -1,0 +1,37 @@
+name: KWin 6.8.4 - T2 GPU Assist
+on:
+  push:
+    branches: [experimental/gpu-assist]
+    paths:
+      - 'gpu-assist/**'
+      - '.github/workflows/gpu-assist.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kwin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build patched Arch KWin and run GPU policy tests
+        run: |
+          docker run --rm -v "$PWD/gpu-assist:/build" archlinux:latest /usr/bin/bash -eu -c '
+            pacman -Syu --noconfirm --needed base-devel git sudo python
+            useradd -m builder
+            echo "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/builder
+            chown -R builder:builder /build
+            cd /build
+            runuser -u builder -- bash build-kwin.sh
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kwin-t2-gpu-assist
+          path: |
+            gpu-assist/*.pkg.tar.zst
+            gpu-assist/SHA256SUMS
+            gpu-assist/t2-gpu
+          if-no-files-found: error
+          retention-days: 14

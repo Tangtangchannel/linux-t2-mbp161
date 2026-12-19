@@ -1,0 +1,222 @@
+--- a/src/compositor.h
++++ b/src/compositor.h
+@@ -74,6 +74,7 @@
+     RenderBackend *backend() const;
+     RenderDevice *primaryDevice() const;
+ 
++    bool switchPrimaryGpu(const QString &path, bool restoring);
+     void createRenderer();
+ 
+ Q_SIGNALS:
+--- a/src/compositor.cpp
++++ b/src/compositor.cpp
+@@ -15,7 +15,12 @@
+ #include "core/drm_formats.h"
+ #include "core/drmdevice.h"
+ #include "core/gpumanager.h"
++#include "core/graphicsbuffer.h"
++#include "core/graphicsbufferallocator.h"
+ #include "core/graphicsbufferview.h"
++#include "opengl/eglcontext.h"
++#include "opengl/egldisplay.h"
++#include <QTimer>
+ #include "core/outputbackend.h"
+ #include "core/outputlayer.h"
+ #include "core/renderbackend.h"
+@@ -123,6 +128,78 @@
+         }
+     }
+     return nullptr;
++}
++
++// The DRM backend replaces its live layers on construction. Test imports
++// without creating a second DRM backend alongside the active one.
++static bool canShareFrame(RenderDevice *source, RenderDevice *destination)
++{
++    auto context = destination->eglContext();
++    if (!context || !context->isValid() || !context->hasVersion(Version(2, 0)) ||
++        !source->allocator() || !context->makeCurrent()) {
++        return false;
++    }
++    auto buffer = source->allocator()->allocate(GraphicsBufferOptions{
++        .size = QSize(64, 64),
++        .format = DRM_FORMAT_XRGB8888,
++        .modifiers = {DRM_FORMAT_MOD_LINEAR},
++    });
++    bool ok = false;
++    if (buffer) {
++        if (const auto *attributes = buffer->dmabufAttributes()) {
++            ok = bool(context->importDmaBufAsTexture(*attributes));
++        }
++        buffer->drop();
++    }
++    context->doneCurrent();
++    return ok;
++}
++
++bool Compositor::switchPrimaryGpu(const QString &path, bool restoring)
++{
++    if (!isActive() || !m_primaryDevice || !m_backend || m_backend->compositingType() != OpenGLCompositing ||
++        kwinApp()->isTerminating() || m_resetTimer->isActive()) {
++        return false;
++    }
++    RenderDevice *next = nullptr;
++    for (const auto &candidate : GpuManager::self()->renderDevices()) {
++        if (candidate->path() == path) {
++            next = candidate.get();
++            break;
++        }
++    }
++    auto *old = m_primaryDevice;
++    if (!next || next == old || !next->drmDevice() || !next->eglDisplay() ||
++        next->eglDisplay()->isSoftwareRenderer() || next->isInReset()) {
++        return false;
++    }
++    if (!restoring) {
++        if (!old->drmDevice() || old->isInReset() || old->isSoftwareDevice()) {
++            return false;
++        }
++        const bool imports = canShareFrame(old, next) && canShareFrame(next, old);
++        const bool restoredContext = static_cast<EglBackend *>(m_backend.get())->openglContext()->makeCurrent();
++        if (!imports || !restoredContext) {
++            return false;
++        }
++    }
++
++    stop();
++    m_primaryDevice = next;
++    // Never enter start() with an untested replacement. Its ordinary
++    // failure path terminates the Wayland session.
++    if (!attemptOpenGLCompositing()) {
++        m_primaryDevice = old;
++        if (!attemptOpenGLCompositing()) {
++            qCCritical(KWIN_CORE) << "GPU rollback failed, retrying automatic selection";
++            m_primaryDevice = nullptr;
++        }
++    }
++    start();
++    if (isActive() && m_primaryDevice != old) {
++        Q_EMIT primaryGpuChanged();
++    }
++    return isActive() && m_primaryDevice == next;
+ }
+ 
+ void Compositor::reinitialize()
+--- a/src/dbusinterface.h
++++ b/src/dbusinterface.h
+@@ -166,12 +166,16 @@
+      * On signal Compositor reloads settings and restarts.
+      */
+     void reinitialize();
++    QString primaryGpuPath() const;
++    bool tryPrimaryGpu(const QString &path);
++    bool confirmPrimaryGpu(const QString &path);
+ 
+ Q_SIGNALS:
+     void compositingToggled(bool active);
+ 
+ private:
+     Compositor *m_compositor;
++    class PrimaryGpuTrial *m_trial;
+ };
+ 
+ // TODO: disable all of this in case of kiosk?
+--- a/src/dbusinterface.cpp
++++ b/src/dbusinterface.cpp
+@@ -15,6 +15,10 @@
+ 
+ // kwin
+ #include "compositor.h"
++#include "core/renderdevice.h"
++#include "gputrial.h"
++#include <QFile>
++#include <QTimer>
+ #include "core/output.h"
+ #include "core/renderbackend.h"
+ #include "debug_console.h"
+@@ -226,9 +230,65 @@
+     Q_EMIT showingDesktopChanged(show);
+ }
+ 
++class PrimaryGpuTrial : public QObject
++{
++public:
++    explicit PrimaryGpuTrial(CompositorDBusInterface *parent, Compositor *compositor)
++        : QObject(parent)
++    {
++        timer.setSingleShot(true);
++        timer.setTimerType(Qt::PreciseTimer);
++        connect(&timer, &QTimer::timeout, this, [this, parent, compositor]() {
++            const auto previous = trial.expire(parent->primaryGpuPath());
++            if (!previous.isEmpty() && !compositor->switchPrimaryGpu(previous, true)) {
++                qWarning() << "Could not restore original KWin GPU" << previous;
++            }
++        });
++    }
++    GpuTrial<QString> trial;
++    QTimer timer;
++};
++
++QString CompositorDBusInterface::primaryGpuPath() const
++{
++    auto device = m_compositor->primaryDevice();
++    return device ? device->path() : QString();
++}
++
++bool CompositorDBusInterface::tryPrimaryGpu(const QString &path)
++{
++    QFile cmdline(QStringLiteral("/proc/cmdline"));
++    if (!cmdline.open(QIODevice::ReadOnly)) {
++        return false;
++    }
++    const auto options = cmdline.readAll().trimmed().split(' ');
++    if (!options.contains("apple_gmux.force_dis=1") || !options.contains("i915.disable_display=1")) {
++        return false;
++    }
++    if (!m_trial->trial.begin(primaryGpuPath(), path, std::chrono::steady_clock::now())) {
++        return false;
++    }
++    if (!m_compositor->switchPrimaryGpu(path, false)) {
++        m_trial->trial = {};
++        return false;
++    }
++    m_trial->timer.start(15000);
++    return true;
++}
++
++bool CompositorDBusInterface::confirmPrimaryGpu(const QString &path)
++{
++    if (!m_trial->timer.isActive() || !m_trial->trial.confirm(path, primaryGpuPath(), std::chrono::steady_clock::now())) {
++        return false;
++    }
++    m_trial->timer.stop();
++    return true;
++}
++
+ CompositorDBusInterface::CompositorDBusInterface(Compositor *parent)
+     : QObject(parent)
+     , m_compositor(parent)
++    , m_trial(new PrimaryGpuTrial(this, parent))
+ {
+     connect(m_compositor, &Compositor::compositingToggled, this, &CompositorDBusInterface::compositingToggled);
+     new CompositingAdaptor(this);
+--- a/src/org.kde.kwin.Compositing.xml
++++ b/src/org.kde.kwin.Compositing.xml
+@@ -11,6 +11,17 @@
+     <signal name="compositingToggled">
+       <arg name="active" type="b" direction="out"/>
+     </signal>
++    <method name="primaryGpuPath">
++      <arg type="s" direction="out"/>
++    </method>
++    <method name="tryPrimaryGpu">
++      <arg name="path" type="s" direction="in"/>
++      <arg type="b" direction="out"/>
++    </method>
++    <method name="confirmPrimaryGpu">
++      <arg name="path" type="s" direction="in"/>
++      <arg type="b" direction="out"/>
++    </method>
+     <method name="reinitialize"/>
+   </interface>
+ </node>
