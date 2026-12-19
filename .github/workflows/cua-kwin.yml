@@ -1,0 +1,37 @@
+name: Cua KWin helper - Linux input gate
+on:
+  push:
+    branches: [experimental/gpu-assist]
+    paths: ['kwin-cua/**', '.github/workflows/cua-kwin.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  helper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the upstream effect against matching Arch KWin and Qt
+        run: |
+          docker run --rm -v "$PWD/kwin-cua:/build" archlinux:latest /usr/bin/bash -eu -c '
+            pacman -Syu --needed --noconfirm base-devel kwin cmake extra-cmake-modules vulkan-headers ninja
+            useradd -m builder
+            chown -R builder:builder /build
+            cd /build
+            runuser -u builder -- makepkg --noconfirm
+            pacman -Q kwin qt6-base kcoreaddons > versions.txt
+            bsdtar -xOf *.pkg.tar.zst usr/lib/qt6/plugins/kwin/effects/plugins/cua_kwin_target_helper.so > /tmp/helper.so
+            readelf -d /tmp/helper.so | grep libkwin
+            sha256sum *.pkg.tar.zst versions.txt > SHA256SUMS
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cua-kwin-target-helper
+          path: |
+            kwin-cua/*.pkg.tar.zst
+            kwin-cua/versions.txt
+            kwin-cua/SHA256SUMS
+          if-no-files-found: error

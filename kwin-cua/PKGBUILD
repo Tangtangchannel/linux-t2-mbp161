@@ -1,0 +1,33 @@
+pkgname=cua-kwin-target-helper
+pkgver=0.78.1.r618b5ee
+pkgrel=1
+pkgdesc='Cua KWin target identity and foreground input gate (protocol 2)'
+arch=(x86_64)
+url=https://github.com/trycua/cua/tree/main/libs/cua-driver/kwin-target-helper
+license=(MIT)
+depends=('kwin>=6.8.4' 'qt6-base>=6.12.1' kcoreaddons)
+makedepends=(cmake extra-cmake-modules vulkan-headers ninja)
+_commit=618b5ee7e4fbf28a22a90fc645048a247b545dc8
+_raw=https://raw.githubusercontent.com/trycua/cua/$_commit
+_helper=$_raw/libs/cua-driver/kwin-target-helper
+source=("$_helper/CMakeLists.txt" "$_helper/kwin_target_helper.cpp"
+        "$_helper/kwin_target_helper.json" "$_helper/cmake/Findepoxy.cmake" "$_raw/LICENSE.md")
+sha256sums=('cfa3ab4587d57877e65a17836793fb5f1c513d9a279763a6794ed3afbe2c3319'
+            'a26c5de9695b00a7a5133bb85fba1a55b9572000db9f8adb51631c0130ae1859'
+            '0385b751e79c4940eef1406d51abbf3fbce142044c18931878e27e1c66226df2'
+            '73dcb41ec1612e90c3abe8cb490565ed59c4787405512713792b0b478a2049d2'
+            'c0779290c1d4783169aa3dbfb55feb505e563ef8a004bbf55298ceffcfbda8d9')
+prepare() {
+  mkdir -p cmake
+  cp -L Findepoxy.cmake cmake/
+}
+build() {
+  [[ $(pacman -Q kwin) == "kwin 6.8.4-"* && $(pacman -Q qt6-base) == "qt6-base 6.12.1-"* ]] || return 1
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_CXX_STANDARD=23
+  cmake --build build --parallel 2
+}
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/$pkgname/LICENSE.md"
+  test -s "$pkgdir/usr/lib/qt6/plugins/kwin/effects/plugins/cua_kwin_target_helper.so"
+}
