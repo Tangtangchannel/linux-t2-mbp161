@@ -47,3 +47,6 @@ sudo tty-cjk off     # 还原 agetty
 
 只选 i915（`gpus=primary`，不碰 amdgpu / Touch Bar），不影响 01-igpu 与
 02-hybrid 两个启动项。详见 [`tty-cjk/README.md`](tty-cjk/README.md)。
+
+完整项目文档见 [`wiki/Home.md`](wiki/Home.md)，包含安装、补丁、构建、
+TTY-CJK 和故障排查。
