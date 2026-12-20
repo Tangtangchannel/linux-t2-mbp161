@@ -1,0 +1,19 @@
+--- a/applets/batterymonitor/PopupDialog.qml
++++ b/applets/batterymonitor/PopupDialog.qml
+@@ -111,7 +111,16 @@
+                     }
+ 
+                     onActiveFocusChanged: if (activeFocus) scrollView.positionViewAtItem(this)
++                }
++
++                // Keep the standard battery controls usable if the optional UI cannot load.
++                Loader {
++                    width: parent.width
++                    source: "file:///usr/share/t2-gpu/Tray.qml"
++                    height: item ? item.implicitHeight : 0
++                    visible: status === Loader.Ready
++                    onActiveFocusChanged: if (activeFocus) scrollView.positionViewAtItem(this)
+                 }
+             }
+ 
+             delegate: BatteryItem {
