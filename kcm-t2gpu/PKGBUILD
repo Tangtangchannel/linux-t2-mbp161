@@ -1,5 +1,5 @@
 pkgname=kcm-t2gpu
-pkgver=1.1.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc='MacBookPro16,1 KWin GPU switcher, Plasma battery readings and power profile integration'
 arch=(x86_64)
@@ -15,6 +15,8 @@ build() {
 check() {
     PYTHONPATH="$startdir" python3 -B "$startdir/tests/test_power.py"
     PYTHONPATH="$startdir" python3 -B "$startdir/tests/test_game.py"
+    PYTHONPATH="$startdir" python3 -B "$startdir/tests/test_intel.py"
+    PYTHONPATH="$startdir" python3 -B "$startdir/tests/test_boot.py"
     bash -n "$startdir/t2-hybrid.sh"
     for test in trial policy power; do
         g++ -std=c++20 -I"$startdir" "$startdir/tests/$test.cpp" -o "$test"

@@ -136,6 +136,10 @@ class Session : public QObject {
             });
     }
 
+    void runHelper(const QString &op) {
+        message="正在等待认证或验证设备状态…";
+        helper.start("/usr/bin/pkexec", {"--disable-internal-agent","/usr/lib/t2-gpu/power",op});
+    }
     void applyTrial(int next)
     {
         if (busy()) return;
@@ -211,6 +215,36 @@ public Q_SLOTS:
     void Power(const QString &op) {
         if (busy()) return;
         const auto info = powerInfo(current());
+        if (op=="offline" || op=="online") {
+            const bool off = op=="offline";
+            const QString flag = off ? "canDetach" : "canAttach";
+            if (!info.value(flag).toBool()) { message="未满足核显操作条件，请先确认 AMD 正在驱动内屏和桌面"; return; }
+            ask(off ? "立即下线 Intel 核显？" : "重新启用 Intel 核显？",
+                off ? "将解除 i915 绑定，本次启动内核显渲染和视频加速将不可用。请先保存工作。若有程序占用会中止，可改选重启后仅独显。"
+                    : "将重新绑定 i915 并核对渲染节点。内屏和桌面仍由 AMD 驱动，部分程序需要重新启动。",
+                off ? "确认下线" : "重新启用", [this,op,flag] {
+                    if (!powerInfo(current()).value(flag).toBool()) { message="设备状态已变化，已取消操作"; return; }
+                    runHelper(op);
+                });
+            return;
+        }
+        if (op=="assist" || op=="intel-only" || op=="amd-only" || op=="cancel") {
+            const bool cancel = op=="cancel";
+            const auto planned = info.value("planned").toString();
+            if (cancel ? (planned.isEmpty() || planned=="other") : !info.value("allowPlan").toBool()) return;
+            const auto target = cancel ? planned : op;
+            QString mode = target=="assist" ? "第 4 项 · 主要独显" :
+                           target=="amd-only" ? "第 3 项 · 仅独显" : "第 1 项 · 仅 Intel";
+            QString detail = target=="assist" ? "AMD 直连内屏，Intel 可协助渲染。" :
+                             target=="amd-only" ? "AMD 驱动内屏，启动时屏蔽 i915。核显加速将不可用。" :
+                             "切换到 Intel 内屏启动项及其内核，屏蔽 amdgpu。AMD 游戏加速和部分外接屏将不可用。";
+            ask(cancel ? "撤销下次启动的「"+mode+"」？" : "下次启动使用「"+mode+"」？",
+                cancel ? "保留原有默认启动项，当前会话不变。" : detail + "仅生效一次，不会立即重启或修改默认启动项。请保存工作后手动重启。",
+                cancel ? "撤销预约" : "安排下次启动", [this,target,cancel] {
+                    runHelper(cancel ? "cancel-"+target : target);
+                });
+            return;
+        }
         if (op=="isolate" || op=="normal") {
             const bool enable = op=="isolate";
             if (info.value("isolated").toBool()==enable) return;
@@ -242,8 +276,7 @@ public Q_SLOTS:
                 message="设备状态已变化，已取消操作";
                 return;
             }
-            message="正在等待认证或验证独显状态…";
-            helper.start("/usr/bin/pkexec", {"--disable-internal-agent","/usr/lib/t2-gpu/power",op});
+            runHelper(op);
         });
     }
     void Select(int next) { attempt(next, false); }
@@ -263,10 +296,12 @@ public Q_SLOTS:
             message = "确认失败，等待 KWin 回退";
     }
     QString State() {
+        nodes[0] = render("0000:03:00.0", "0x1002", "0x7340");
+        nodes[1] = render("0000:00:02.0", "0x8086", "0x3e9b");
         const int gpu = current();
         QString reason;
-        if (!boot) reason = "切换需要从第 4 项双显卡模式启动";
-        else if (!dual()) reason = "两张显卡的渲染节点尚未就绪";
+        if (!boot) reason = "实时切换桌面合成需第 4 项";
+        else if (!dual()) reason = "请先恢复核显或检查双卡驱动";
         else if (gpu < 0) reason = "KWin 切换接口不可用";
         QJsonObject state{{"current",gpu},{"reason",reason},{"profile",profile},
                           {"follow",following()},{"message",message},{"pending",trial.pending()},

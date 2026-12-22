@@ -63,7 +63,34 @@ static QJsonObject powerInfo(int current)
     else if (!state.audioIdle) reason = "HDMI 音频尚未休眠。";
     else if (!state.manual) reason = "驱动正在管理电源，已禁用手动断电。";
     else reason = "断电前会再次检查独显占用。请先退出游戏和其他独显应用。";
-    return {{"panel",panel},{"pci",pci},{"runtime",runtime},{"dpm",dpm},{"voltage",voltage},
+    const bool assist = allowBoot(readFile("/proc/cmdline").toStdString());
+    const bool bound = QFileInfo(intel+"driver").symLinkTarget().endsWith("/i915");
+    const bool offline = !QFileInfo::exists(intel+"driver")
+        && QDir(intel+"drm").entryList({"renderD*","card[0-9]*"},QDir::Dirs).isEmpty();
+    const bool detached = assist && offline && readFile(intel+"driver_override")=="t2-gpu-offline";
+    const bool amdScreen = panel=="AMD" && current==0 && awake && valid;
+    const auto intelPm = readFile(intel+"power/runtime_status");
+    QString intelStatus = offline ? "未绑定驱动" : !bound ? "状态未知" :
+        intelPm=="suspended" ? "已休眠" : intelPm=="active" ? "可用" : "状态切换中";
+    QString mode = "unknown";
+    if (panel=="AMD" && offline) mode="amd-only";
+    else if (panel=="AMD" && bound && assist) mode="assist";
+    else if (panel=="Intel" && bound && !QFileInfo::exists(amd+"driver") && cmd.contains("module_blacklist=amdgpu")) mode="intel-only";
+    else if (panel=="Intel" && hybrid) mode="hybrid";
+
+    const QString oncePath="/sys/firmware/efi/efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
+    QString planned;
+    if (QFileInfo::exists(oncePath)) {
+        const QByteArray name = readFile(oncePath).mid(4).replace(QByteArray(1,'\0'),QByteArray());
+        if (name=="01-igpu.conf") planned="intel-only";
+        else if (name=="05-amd-zen.conf") planned="amd-only";
+        else if (name=="06-amd-assist.conf") planned="assist";
+        else planned="other";
+    }
+    const bool allowPlan = planned.isEmpty() && readFile("/sys/class/dmi/id/product_name")=="MacBookPro16,1";
+    return {{"mode",mode},{"amdBound",QFileInfo::exists(amd+"driver")},{"intelStatus",intelStatus},{"planned",planned},{"allowPlan",allowPlan},
+            {"canDetach",assist && bound && amdScreen},{"canAttach",detached && amdScreen},
+            {"panel",panel},{"pci",pci},{"runtime",runtime},{"dpm",dpm},{"voltage",voltage},
             {"canOff",state.canOff()},{"canOn",state.canOn()},{"powerReason",reason},
             {"canAuto",valid && awake && runtime=="active" && !dpm.isEmpty() && dpm!="auto"},
             {"isolated",QFile::exists(desktopFlag())},{"hybrid",hybrid}};

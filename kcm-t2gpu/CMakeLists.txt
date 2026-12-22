@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(t2_gpu_kcm VERSION 1.1.0 LANGUAGES CXX)
+project(t2_gpu_kcm VERSION 1.2.0 LANGUAGES CXX)
 find_package(ECM 6.0 REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 include(KDEInstallDirs)

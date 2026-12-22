@@ -10,6 +10,7 @@ KCM.SimpleKCM {
     id: page
     readonly property var s: gpu.state
     readonly property var p: s.power ?? ({})
+    readonly property var modeNames: ({"assist":"主要独显","amd-only":"仅独显","intel-only":"仅 Intel","hybrid":"Hybrid"})
     readonly property var profiles: ({"power-saver":"省电", "balanced":"平衡", "performance":"性能"})
     readonly property string currentGpu: s.current === 0 ? "AMD Radeon Pro 5300M" : s.current === 1 ? "Intel UHD Graphics 630" : "未知"
     readonly property string powerLabel: p.pci === "D0" ? "已供电" : p.pci === "D3cold" ? "已断电" : p.pci === "D3hot" ? "低功耗" : "状态未知"
@@ -36,7 +37,65 @@ KCM.SimpleKCM {
     }
     ColumnLayout {
         spacing: K.Units.largeSpacing
+        K.Heading { level: 2; text: "显卡模式" }
+        Repeater {
+            model: [
+                {key:"assist", title:"主要独显", info:"AMD 直连内屏，Intel 可辅助渲染", live:!!page.p.canAttach, op:"online"},
+                {key:"amd-only", title:"仅独显", info:"由 AMD 驱动，停用 Intel 核显与视频加速", live:!!page.p.canDetach, op:"offline"},
+                {key:"intel-only", title:"仅 Intel", info:"Intel 接管内屏，停用 AMD 驱动及其外接屏", live:false, op:""}
+            ]
+            QQC.ItemDelegate {
+                id: choice
+                required property var modelData
+                readonly property bool current: page.p.mode === modelData.key
+                Layout.fillWidth: true
+                highlighted: current
+                enabled: !current && !page.s.busy && !!page.p.allowPlan
+                Accessible.name: modelData.title + "，" + actionLabel.text
+                onClicked: gpu.power(modelData.live ? modelData.op : modelData.key)
+                contentItem: RowLayout {
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: K.Units.smallSpacing
+                        QQC.Label { text: choice.modelData.title; font.bold: choice.current }
+                        Hint { text: choice.modelData.info; font: K.Theme.smallFont }
+                    }
+                    QQC.Label {
+                        id: actionLabel
+                        text: choice.current ? "当前" : choice.modelData.live ? "本次会话…" : "需重启…"
+                    }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !!page.p.planned
+            Hint { text: "一次性启动 · " + (page.modeNames[page.p.planned] ?? "其他启动项，不会覆盖") }
+            QQC.Button {
+                visible: page.p.planned !== "other"
+                enabled: !page.s.busy
+                text: "撤销预约…"
+                onClicked: gpu.power("cancel")
+            }
+        }
+        Hint {
+            visible: !!page.p.canDetach
+            text: "下线前请先退出使用核显的应用。若仍有占用，可选择下次启动时禁用核显。"
+        }
+        QQC.Button {
+            visible: !!page.p.canDetach && !!page.p.allowPlan
+            enabled: !page.s.busy
+            text: "下次启动仅独显…"
+            onClicked: gpu.power("amd-only")
+        }
+        K.InlineMessage {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: page.s.message || ""
+        }
+        K.Separator { Layout.fillWidth: true }
         K.Heading { level: 2; text: "桌面与显示" }
+        Detail { title: "Intel UHD Graphics 630"; value: page.p.intelStatus || "读取中" }
         Detail { title: "桌面合成"; value: page.currentGpu }
         Detail { title: "内屏输出"; value: page.p.panel || "未检测到" }
         RowLayout {
@@ -65,13 +124,13 @@ KCM.SimpleKCM {
         }
         K.Separator { Layout.fillWidth: true }
         K.Heading { level: 2; text: "独显供电" }
-        Detail { title: "AMD Radeon Pro 5300M"; value: page.powerLabel + (page.p.pci ? " · " + page.p.pci : "") }
+        Detail { title: "AMD Radeon Pro 5300M"; value: !page.p.amdBound ? "驱动未加载" : page.powerLabel + (page.p.pci ? " · " + page.p.pci : "") }
         Detail {
             title: "核心电压 · 性能档"
             value: (page.p.voltage || "暂无读数") + "  ·  " + (page.p.dpm === "auto" ? "自动调频" : page.p.dpm || "未知")
-            visible: page.p.pci === "D0"
+            visible: !!page.p.amdBound && page.p.pci === "D0"
         }
-        Hint { text: page.p.powerReason || "正在检查供电状态…" }
+        Hint { text: page.p.amdBound === false ? "禁用驱动不等于物理断电。独显供电管理需要第 2 项 Hybrid。" : page.p.powerReason || "正在检查供电状态…" }
         RowLayout {
             QQC.Button {
                 text: "关闭供电…"
@@ -91,11 +150,6 @@ KCM.SimpleKCM {
                 enabled: !page.s.busy
                 onClicked: gpu.power("auto")
             }
-        }
-        K.InlineMessage {
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: page.s.message || ""
         }
         QQC.CheckBox {
             text: "Hybrid 登录时仅让 KWin 使用 Intel"
