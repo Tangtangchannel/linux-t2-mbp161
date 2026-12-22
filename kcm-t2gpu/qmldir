@@ -1,0 +1,2 @@
+module org.kde.t2gpu
+plugin t2gpuplugin

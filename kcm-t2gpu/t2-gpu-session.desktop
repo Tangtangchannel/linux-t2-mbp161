@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=T2 GPU Power Profiles
+Name[zh_CN]=T2 显卡与电源方案
+Exec=/usr/bin/t2-gpu-session
+OnlyShowIn=KDE;
+NoDisplay=true

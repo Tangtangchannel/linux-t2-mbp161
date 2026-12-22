@@ -1,0 +1,25 @@
+pkgname=kcm-t2gpu
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='MacBookPro16,1 KWin GPU switcher, Plasma battery readings and power profile integration'
+arch=(x86_64)
+license=(GPL-2.0-or-later)
+depends=(qt6-base qt6-declarative kcmutils kcoreaddons kirigami libplasma)
+makedepends=(cmake extra-cmake-modules ninja)
+options=(!debug !lto)
+build() {
+    cmake -S "$startdir" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr -DKDE_INSTALL_USE_QT_SYS_PATHS=ON
+    cmake --build build -j 3
+}
+check() {
+    for test in trial policy; do
+        g++ -std=c++20 -I"$startdir" "$startdir/tests/$test.cpp" -o "$test"
+        "./$test"
+    done
+}
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+    test -s "$pkgdir/usr/lib/qt6/qml/org/kde/t2gpu/libt2gpuplugin.so"
+    test -s "$pkgdir/usr/share/applications/kcm_t2gpu.desktop"
+}

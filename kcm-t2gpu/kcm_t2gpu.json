@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Name": "GPU Switcher",
+        "Name[zh_CN]": "显卡切换",
+        "Description": "Choose the GPU used for desktop compositing",
+        "Description[zh_CN]": "选择用于桌面合成的显卡",
+        "Icon": "video-display",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-KDE-System-Settings-Parent-Category": "system-administration",
+    "X-KDE-Weight": 21,
+    "X-KDE-Keywords": "GPU,AMD,Intel,KWin,Power,Battery,T2",
+    "X-KDE-Keywords[zh_CN]": "显卡,显卡切换,独显,核显,电源和电池,电源管理,桌面合成,GPU,AMD,Intel,KWin,T2"
+}
