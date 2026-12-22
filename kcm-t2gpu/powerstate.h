@@ -72,6 +72,16 @@ static QJsonObject powerInfo(int current)
     const auto intelPm = readFile(intel+"power/runtime_status");
     QString intelStatus = offline ? "未绑定驱动" : !bound ? "状态未知" :
         intelPm=="suspended" ? "已休眠" : intelPm=="active" ? "可用" : "状态切换中";
+    // Reading rc6_enable uses the cached i915 flag. Reading the residency
+    // counter would wake the GPU and perturb idle state on this kernel.
+    QString rc6;
+    if (bound) {
+        QDir drm(intel+"drm");
+        for (const auto &card : drm.entryList({"card[0-9]*"}, QDir::Dirs)) {
+            const auto flag = readFile(drm.filePath(card)+"/power/rc6_enable");
+            if (flag=="1" || flag=="0") rc6 = flag=="1" ? "已启用" : "未启用";
+        }
+    }
     QString mode = "unknown";
     if (panel=="AMD" && offline) mode="amd-only";
     else if (panel=="AMD" && bound && assist) mode="assist";
@@ -88,7 +98,7 @@ static QJsonObject powerInfo(int current)
         else planned="other";
     }
     const bool allowPlan = planned.isEmpty() && readFile("/sys/class/dmi/id/product_name")=="MacBookPro16,1";
-    return {{"mode",mode},{"amdBound",QFileInfo::exists(amd+"driver")},{"intelStatus",intelStatus},{"planned",planned},{"allowPlan",allowPlan},
+    return {{"mode",mode},{"rc6",rc6},{"amdBound",QFileInfo::exists(amd+"driver")},{"intelStatus",intelStatus},{"planned",planned},{"allowPlan",allowPlan},
             {"canDetach",assist && bound && amdScreen},{"canAttach",detached && amdScreen},
             {"panel",panel},{"pci",pci},{"runtime",runtime},{"dpm",dpm},{"voltage",voltage},
             {"canOff",state.canOff()},{"canOn",state.canOn()},{"powerReason",reason},

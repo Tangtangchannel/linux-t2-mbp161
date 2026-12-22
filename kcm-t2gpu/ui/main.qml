@@ -40,19 +40,23 @@ KCM.SimpleKCM {
         K.Heading { level: 2; text: "显卡模式" }
         Repeater {
             model: [
-                {key:"assist", title:"主要独显", info:"AMD 直连内屏，Intel 可辅助渲染", live:!!page.p.canAttach, op:"online"},
-                {key:"amd-only", title:"仅独显", info:"由 AMD 驱动，停用 Intel 核显与视频加速", live:!!page.p.canDetach, op:"offline"},
-                {key:"intel-only", title:"仅 Intel", info:"Intel 接管内屏，停用 AMD 驱动及其外接屏", live:false, op:""}
+                {key:"assist", title:"主要独显", info:"AMD 直连内屏，Intel 可辅助渲染", op:"online"},
+                {key:"amd-only", title:"仅独显", info:"由 AMD 驱动，停用 Intel 核显与视频加速", op:"offline"},
+                {key:"intel-only", title:"仅 Intel", info:"Intel 接管内屏，停用 AMD 驱动及其外接屏", op:""}
             ]
             QQC.ItemDelegate {
                 id: choice
                 required property var modelData
                 readonly property bool current: page.p.mode === modelData.key
+                readonly property bool live: (modelData.key === "assist" && !!page.p.canAttach)
+                    || (modelData.key === "amd-only" && !!page.p.canDetach)
                 Layout.fillWidth: true
                 highlighted: current
-                enabled: !current && !page.s.busy && !!page.p.allowPlan
+                hoverEnabled: !current
+                focusPolicy: current ? Qt.NoFocus : Qt.StrongFocus
+                enabled: current || (!page.s.busy && !!page.p.allowPlan)
                 Accessible.name: modelData.title + "，" + actionLabel.text
-                onClicked: gpu.power(modelData.live ? modelData.op : modelData.key)
+                onClicked: if (!current) gpu.power(live ? modelData.op : modelData.key)
                 contentItem: RowLayout {
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -62,7 +66,7 @@ KCM.SimpleKCM {
                     }
                     QQC.Label {
                         id: actionLabel
-                        text: choice.current ? "当前" : choice.modelData.live ? "本次会话…" : "需重启…"
+                        text: choice.current ? "✓  当前" : choice.live ? "本次会话…" : "需重启…"
                     }
                 }
             }
@@ -80,7 +84,7 @@ KCM.SimpleKCM {
         }
         Hint {
             visible: !!page.p.canDetach
-            text: "下线前请先退出使用核显的应用。若仍有占用，可选择下次启动时禁用核显。"
+            text: "请先退出使用核显的应用。下线会解绑驱动，无法保证零伏。仍有占用时可预约下次仅独显启动。"
         }
         QQC.Button {
             visible: !!page.p.canDetach && !!page.p.allowPlan
@@ -96,6 +100,7 @@ KCM.SimpleKCM {
         K.Separator { Layout.fillWidth: true }
         K.Heading { level: 2; text: "桌面与显示" }
         Detail { title: "Intel UHD Graphics 630"; value: page.p.intelStatus || "读取中" }
+        Detail { title: "核显空闲节能 · RC6"; visible: !!page.p.rc6; value: page.p.rc6 || "" }
         Detail { title: "桌面合成"; value: page.currentGpu }
         Detail { title: "内屏输出"; value: page.p.panel || "未检测到" }
         RowLayout {
@@ -126,7 +131,7 @@ KCM.SimpleKCM {
         K.Heading { level: 2; text: "独显供电" }
         Detail { title: "AMD Radeon Pro 5300M"; value: !page.p.amdBound ? "驱动未加载" : page.powerLabel + (page.p.pci ? " · " + page.p.pci : "") }
         Detail {
-            title: "核心电压 · 性能档"
+            title: "核心电压读数 · 性能档"
             value: (page.p.voltage || "暂无读数") + "  ·  " + (page.p.dpm === "auto" ? "自动调频" : page.p.dpm || "未知")
             visible: !!page.p.amdBound && page.p.pci === "D0"
         }
