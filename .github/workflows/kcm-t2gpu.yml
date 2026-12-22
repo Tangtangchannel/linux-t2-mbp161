@@ -17,7 +17,7 @@ jobs:
       - name: Package and test the KCM, QML module and session service
         run: |
           docker run --rm -v "$PWD/kcm-t2gpu:/build" archlinux:latest /usr/bin/bash -eu -c '
-            pacman -Syu --noconfirm --needed base-devel cmake extra-cmake-modules ninja kcmutils kirigami libplasma qt6-declarative
+            pacman -Syu --noconfirm --needed base-devel cmake extra-cmake-modules ninja kcmutils kirigami libplasma qt6-declarative python polkit zenity
             useradd -m builder
             chown -R builder:builder /build
             cd /build

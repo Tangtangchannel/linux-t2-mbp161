@@ -7,6 +7,9 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QTimer>
+#include <QProcess>
+#include <QPointer>
+#include <functional>
 #include <QElapsedTimer>
 #include <QDir>
 #include <QJsonDocument>
@@ -21,6 +24,8 @@ static QByteArray readFile(const QString &name)
     QFile f(name);
     return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
 }
+
+#include "powerstate.h"
 
 static QString render(QString slot, QByteArray vendor, QByteArray device)
 {
@@ -85,9 +90,55 @@ class Session : public QObject {
         case Outcome::Waiting: break;
         }
     }
+    QPointer<QMessageBox> question;
+    QProcess helper;
+    bool busy() const { return question || helper.state() != QProcess::NotRunning || trial.pending(); }
+
+    void ask(const QString &title, const QString &body, const QString &label, std::function<void()> apply)
+    {
+        if (busy()) return;
+        auto box = new QMessageBox(QMessageBox::Question, "显卡切换", title);
+        question = box;
+        box->setInformativeText(body);
+        auto accept = box->addButton(label, QMessageBox::AcceptRole);
+        auto reject = box->addButton("取消", QMessageBox::RejectRole);
+        box->setDefaultButton(reject);
+        box->setEscapeButton(reject);
+        connect(box, &QMessageBox::finished, this, [this,box,accept,apply](int result) {
+            const bool accepted = result >= 0 && box->clickedButton() == accept;
+            question.clear();
+            box->deleteLater();
+            if (accepted) apply();
+        });
+        QTimer::singleShot(45000, box, &QDialog::reject);
+        box->show();
+        box->raise();
+        box->activateWindow();
+    }
+
     void attempt(int next, bool automatic)
     {
-        if (trial.pending()) return;
+        if (busy()) return;
+        const int from = current();
+        if (!trial.canStart(from,next,dual(),boot)) return;
+        const QString source = next ? "AMD 独显" : "Intel 核显";
+        const QString target = next ? "Intel 核显" : "AMD 独显";
+        const QString selected = profile;
+        const QString why = automatic ? "电源方案已变化，建议更换桌面合成显卡。" : "";
+        ask("将桌面合成从 " + source + " 切换到 " + target + "？",
+            why + "内屏仍由 AMD 输出。游戏和其他应用保持原样。画面可能短暂闪烁，请在 15 秒内确认，否则自动恢复。",
+            "试用 " + target, [this,next,from,selected,automatic] {
+                if (current()!=from || (automatic && (!following() || profile!=selected))) {
+                    message = "显卡或电源方案已变化，请重新选择";
+                    return;
+                }
+                applyTrial(next);
+            });
+    }
+
+    void applyTrial(int next)
+    {
+        if (busy()) return;
         const int from = current();
         if (!trial.canStart(from, next, dual(), boot)) return;
         const auto start = clock.elapsed();
@@ -100,10 +151,11 @@ class Session : public QObject {
         trial.started(from, next, start);
         timer.start(500);
         tick();
-        if (automatic) {
+        {
             prompt.setText(tr("桌面已试用 %1 合成。画面正常吗？").arg(next ? "Intel 核显" : "AMD 独显"));
             prompt.show();
             prompt.raise();
+            prompt.activateWindow();
         }
     }
     QString getProfile()
@@ -132,6 +184,17 @@ public:
         nodes[0] = render("0000:03:00.0", "0x1002", "0x7340");
         nodes[1] = render("0000:00:02.0", "0x8086", "0x3e9b");
         clock.start();
+        connect(&helper, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
+            if (err==QProcess::FailedToStart) message = "无法启动管理员认证工具";
+        });
+        connect(&helper, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+            if (status != QProcess::NormalExit) message = "供电操作中断，请核实设备状态";
+            else if (code == 126 || code == 127) message = "认证已取消或未获授权";
+            else {
+                message = QString::fromUtf8(code ? helper.readAllStandardError() : helper.readAllStandardOutput()).trimmed().left(240);
+                if (message.isEmpty()) message = "未收到供电操作结果，请核实设备状态";
+            }
+        });
         prompt.setWindowTitle("显卡切换");
         prompt.setInformativeText("未确认时，KWin 会在 15 秒后自动恢复。");
         keep = prompt.addButton("保留更改", QMessageBox::AcceptRole);
@@ -145,6 +208,44 @@ public:
         profile = getProfile(); // Never change the renderer merely on login.
     }
 public Q_SLOTS:
+    void Power(const QString &op) {
+        if (busy()) return;
+        const auto info = powerInfo(current());
+        if (op=="isolate" || op=="normal") {
+            const bool enable = op=="isolate";
+            if (info.value("isolated").toBool()==enable) return;
+            ask(enable ? "下次 Hybrid 登录只让 KWin 使用 Intel？" : "恢复 KWin 的默认显卡选择？",
+                enable ? "只影响第 2 项 Hybrid。登录后 AMD 外接屏将不可用，独显仍可渲染游戏。此操作不会自动断电。" :
+                         "下次登录时 KWin 可以重新打开独显，可能阻止手动断电。",
+                "保存登录设置", [this,enable] {
+                    QFile flag(desktopFlag());
+                    bool ok = enable ? QDir().mkpath(QFileInfo(flag).absolutePath()) && flag.open(QIODevice::WriteOnly|QIODevice::NewOnly)
+                                     : flag.remove();
+                    message = ok ? "设置已保存，下次登录生效" : "无法保存设置，请检查配置目录";
+                });
+            return;
+        }
+        QString title, body, label, field;
+        if (op=="off") {
+            field="canOff"; title="确认关闭 AMD 独显供电？"; label="确认断电";
+            body="实验功能。Intel 将继续驱动内屏，AMD 渲染、外接屏和 HDMI 音频会暂停。请先保存工作。复电失败时可能需要重启。";
+        } else if (op=="on") {
+            field="canOn"; title="恢复 AMD 独显供电？"; label="确认复电";
+            body="驱动将重新初始化独显并检查渲染节点。内屏继续使用 Intel，功耗可能上升。";
+        } else if (op=="auto") {
+            field="canAuto"; title="恢复 AMD 自动调频？"; label="恢复自动调频";
+            body="将覆盖当前的手动性能档，由驱动按负载调节频率，不修改电压表。";
+        } else return;
+        if (!info.value(field).toBool()) { message = "当前状态不允许此操作"; return; }
+        ask(title, body, label, [this,op,field] {
+            if (!powerInfo(current()).value(field).toBool()) {
+                message="设备状态已变化，已取消操作";
+                return;
+            }
+            message="正在等待认证或验证独显状态…";
+            helper.start("/usr/bin/pkexec", {"--disable-internal-agent","/usr/lib/t2-gpu/power",op});
+        });
+    }
     void Select(int next) { attempt(next, false); }
     void Follow(bool on) {
         config.setValue("follow", on);
@@ -170,6 +271,8 @@ public Q_SLOTS:
         QJsonObject state{{"current",gpu},{"reason",reason},{"profile",profile},
                           {"follow",following()},{"message",message},{"pending",trial.pending()},
                           {"seconds",trial.seconds(clock.elapsed())},{"target",trial.target}};
+        state.insert("busy",busy());
+        state.insert("power",powerInfo(gpu));
         return QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact));
     }
 };

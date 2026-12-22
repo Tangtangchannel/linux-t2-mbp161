@@ -35,7 +35,7 @@ ColumnLayout {
                 required property string modelData
                 text: modelData
                 checked: root.s.current === index
-                enabled: root.s.reason === "" && !root.s.pending
+                enabled: root.s.reason === "" && !root.s.busy && root.s.current !== index
                 onClicked: gpu.select(index)
             }
         }
@@ -51,7 +51,7 @@ ColumnLayout {
         font: K.Theme.smallFont
         opacity: 0.8
         wrapMode: Text.Wrap
-        text: root.s.reason || root.s.message || (root.s.follow ? "跟随电源方案" : "手动选择")
+        text: root.s.message || (root.s.power?.pci ? "AMD " + root.s.power.pci + " · " : "") + (root.s.reason || (root.s.follow ? "跟随电源方案" : "手动选择"))
         visible: !root.s.pending
     }
     PC.Button {

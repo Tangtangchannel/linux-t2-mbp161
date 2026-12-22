@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="org.kde.t2gpu.power">
+    <description>Manage T2 Radeon power</description>
+    <description xml:lang="zh_CN">管理 T2 电脑的 AMD 独显供电</description>
+    <message>Authenticate to change Radeon power on this MacBook Pro</message>
+    <message xml:lang="zh_CN">请验证身份以更改本机 AMD 独显供电或恢复自动调频</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/t2-gpu/power</annotate>
+  </action>
+</policyconfig>

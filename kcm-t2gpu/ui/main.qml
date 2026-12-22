@@ -9,40 +9,53 @@ import org.kde.t2gpu 1.0
 KCM.SimpleKCM {
     id: page
     readonly property var s: gpu.state
+    readonly property var p: s.power ?? ({})
     readonly property var profiles: ({"power-saver":"省电", "balanced":"平衡", "performance":"性能"})
+    readonly property string currentGpu: s.current === 0 ? "AMD Radeon Pro 5300M" : s.current === 1 ? "Intel UHD Graphics 630" : "未知"
+    readonly property string powerLabel: p.pci === "D0" ? "已供电" : p.pci === "D3cold" ? "已断电" : p.pci === "D3hot" ? "低功耗" : "状态未知"
     GpuController { id: gpu }
     Timer {
-        interval: page.s.pending ? 500 : 2000
+        interval: page.s.busy ? 500 : 2000
         running: page.visible && (page.Window.window?.visible ?? false)
         triggeredOnStart: true
         repeat: true
         onTriggered: gpu.refresh()
     }
+    component Hint: QQC.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        opacity: 0.82
+        textFormat: Text.PlainText
+    }
+    component Detail: RowLayout {
+        property string title
+        property string value
+        Layout.fillWidth: true
+        QQC.Label { text: parent.title; opacity: 0.8 }
+        QQC.Label { text: parent.value; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; wrapMode: Text.Wrap }
+    }
     ColumnLayout {
         spacing: K.Units.largeSpacing
-        K.Heading { level: 2; text: "桌面合成" }
-        QQC.Label {
+        K.Heading { level: 2; text: "桌面与显示" }
+        Detail { title: "桌面合成"; value: page.currentGpu }
+        Detail { title: "内屏输出"; value: page.p.panel || "未检测到" }
+        RowLayout {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: "切换 KWin 绘制桌面所用的显卡。内屏输出和正在运行的游戏保持原样。"
-        }
-        K.InlineMessage {
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: page.s.reason || page.s.message || ""
-        }
-        Repeater {
-            model: ["AMD Radeon Pro 5300M · 独显", "Intel UHD Graphics 630 · 核显"]
-            QQC.ItemDelegate {
-                required property int index
-                required property string modelData
-                Layout.fillWidth: true
-                text: modelData + (highlighted ? "    当前" : "")
-                highlighted: page.s.current === index
-                enabled: page.s.reason === "" && !page.s.pending
-                checkable: false
-                onClicked: gpu.select(index)
+            Repeater {
+                model: ["AMD 独显", "Intel 核显"]
+                QQC.Button {
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    text: modelData + (page.s.current === index ? " · 当前" : "")
+                    highlighted: page.s.current === index
+                    enabled: page.s.reason === "" && !page.s.busy && page.s.current !== index
+                    onClicked: gpu.select(index)
+                }
             }
+        }
+        Hint {
+            text: (page.s.reason ? page.s.reason + "。" : "") + "只切换 KWin 桌面合成，游戏和内屏输出保持原样。试用后 15 秒内未确认会自动恢复。"
         }
         QQC.Button {
             visible: !!page.s.pending
@@ -51,27 +64,59 @@ KCM.SimpleKCM {
             onClicked: gpu.confirm()
         }
         K.Separator { Layout.fillWidth: true }
-        RowLayout {
-            Layout.fillWidth: true
-            K.Heading { level: 2; text: "电源方案"; Layout.fillWidth: true }
-            QQC.Label { text: "当前方案 · " + (page.profiles[page.s.profile] ?? "未知") }
+        K.Heading { level: 2; text: "独显供电" }
+        Detail { title: "AMD Radeon Pro 5300M"; value: page.powerLabel + (page.p.pci ? " · " + page.p.pci : "") }
+        Detail {
+            title: "核心电压 · 性能档"
+            value: (page.p.voltage || "暂无读数") + "  ·  " + (page.p.dpm === "auto" ? "自动调频" : page.p.dpm || "未知")
+            visible: page.p.pci === "D0"
         }
+        Hint { text: page.p.powerReason || "正在检查供电状态…" }
+        RowLayout {
+            QQC.Button {
+                text: "关闭供电…"
+                icon.name: "system-shutdown"
+                enabled: !!page.p.canOff && !page.s.busy
+                onClicked: gpu.power("off")
+            }
+            QQC.Button {
+                text: "恢复供电…"
+                icon.name: "system-run"
+                enabled: !!page.p.canOn && !page.s.busy
+                onClicked: gpu.power("on")
+            }
+            QQC.Button {
+                text: "恢复自动调频…"
+                visible: !!page.p.canAuto
+                enabled: !page.s.busy
+                onClicked: gpu.power("auto")
+            }
+        }
+        K.InlineMessage {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: page.s.message || ""
+        }
+        QQC.CheckBox {
+            text: "Hybrid 登录时仅让 KWin 使用 Intel"
+            checked: !!page.p.isolated
+            enabled: page.p.isolated !== undefined && !page.s.busy
+            onClicked: {
+                checked = Qt.binding(() => !!page.p.isolated)
+                gpu.power(page.p.isolated ? "normal" : "isolate")
+            }
+        }
+        Hint {
+            text: "仅影响第 2 项。下次登录后可释放 KWin 占用的独显，AMD 外接屏将不可用。关闭此选项并重新登录可恢复。手动断电后请先复电，也可以用 t2-gpu-game 启动游戏。"
+        }
+        K.Separator { Layout.fillWidth: true }
+        K.Heading { level: 2; text: "电源方案 · " + (page.profiles[page.s.profile] ?? "未知") }
         QQC.Switch {
-            text: "跟随电源方案切换显卡"
+            text: "方案变化时提示切换合成显卡"
             checked: !!page.s.follow
-            enabled: page.s.follow !== undefined && !page.s.pending
+            enabled: page.s.follow !== undefined && !page.s.busy
             onToggled: gpu.follow(checked)
         }
-        QQC.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: "省电使用 Intel 核显，平衡和性能使用 AMD 独显。双显卡模式下，在下次更换方案时生效。手动选择会保留到那时。"
-        }
-        QQC.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            opacity: 0.8
-            text: "每次切换后，请在 15 秒内确认画面正常。超时后 KWin 会自动恢复。"
-        }
+        Hint { text: "第 4 项下，省电建议使用 Intel，平衡和性能建议使用 AMD。每次都需要确认，不会自动断电。" }
     }
 }

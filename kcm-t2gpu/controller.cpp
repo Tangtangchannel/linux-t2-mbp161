@@ -27,6 +27,7 @@ class GpuController : public QObject {
 public:
     QVariantMap state() const { return data; }
     Q_INVOKABLE void select(int next) { action(request("Select") << next); }
+    Q_INVOKABLE void power(const QString &op) { action(request("Power") << op); }
     Q_INVOKABLE void follow(bool on) { action(request("Follow") << on); }
     Q_INVOKABLE void confirm() { action(request("Confirm")); }
     Q_INVOKABLE void refresh() {
@@ -80,7 +81,7 @@ public:
         value = format(flow);
         ppt.clear();
         const QString base = "/sys/bus/pci/devices/0000:03:00.0/";
-        if (read(base + "power/runtime_status") == "active" && read(base + "vendor") == "0x1002") {
+        if (read(base + "power_state") == "D0" && read(base + "power/runtime_status") == "active" && read(base + "vendor") == "0x1002") {
             const QDir hw(base + "hwmon");
             for (const auto &dir : hw.entryList({"hwmon*"}, QDir::Dirs)) {
                 const QString path = hw.filePath(dir) + "/";

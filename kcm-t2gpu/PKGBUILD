@@ -1,10 +1,10 @@
 pkgname=kcm-t2gpu
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc='MacBookPro16,1 KWin GPU switcher, Plasma battery readings and power profile integration'
 arch=(x86_64)
 license=(GPL-2.0-or-later)
-depends=(qt6-base qt6-declarative kcmutils kcoreaddons kirigami libplasma)
+depends=(qt6-base qt6-declarative kcmutils kcoreaddons kirigami libplasma python polkit zenity)
 makedepends=(cmake extra-cmake-modules ninja)
 options=(!debug !lto)
 build() {
@@ -13,7 +13,10 @@ build() {
     cmake --build build -j 3
 }
 check() {
-    for test in trial policy; do
+    PYTHONPATH="$startdir" python3 -B "$startdir/tests/test_power.py"
+    PYTHONPATH="$startdir" python3 -B "$startdir/tests/test_game.py"
+    bash -n "$startdir/t2-hybrid.sh"
+    for test in trial policy power; do
         g++ -std=c++20 -I"$startdir" "$startdir/tests/$test.cpp" -o "$test"
         "./$test"
     done
