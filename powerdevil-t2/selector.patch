@@ -17,3 +17,20 @@
              }
  
              delegate: BatteryItem {
+--- a/applets/batterymonitor/BatteryItem.qml
++++ b/applets/batterymonitor/BatteryItem.qml
+@@ -146,6 +146,14 @@
+                 value: root.batteryPercent
+             }
+ 
++            Loader {
++                Layout.fillWidth: true
++                Layout.preferredHeight: item ? item.implicitHeight : 0
++                active: root.batteryIsPowerSupply && root.batteryPluggedIn && root.batteryType === "Battery"
++                source: "file:///usr/share/t2-gpu/Watts.qml"
++                visible: status === Loader.Ready
++            }
++
+             // This gridLayout basically emulates an at-most-two-rows table with a
+             // single wide fillWidth/columnSpan header. Not really worth it trying
+             // to refactor it into some more clever fancy model-delegate stuff.

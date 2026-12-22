@@ -12,14 +12,14 @@ while read -r fingerprint; do
         gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys "$fingerprint"
     fi
 done < <(makepkg --printsrcinfo | awk '$1=="validpgpkeys"{print $3}')
-printf '\npkgrel=1.1\noptions+=(!lto !debug)\n' >> PKGBUILD
+printf '\npkgrel=1.2\noptions+=(!lto !debug)\n' >> PKGBUILD
 makepkg -so --noconfirm
 popup=$(find "$PWD/src" -path '*/applets/batterymonitor/PopupDialog.qml' -print -quit)
 test -s "$popup"
 patch -p1 --fuzz=0 -d "${popup%/applets/batterymonitor/PopupDialog.qml}" < "$src/selector.patch"
 export MAKEFLAGS="-j$(nproc)" CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
 makepkg -e --noconfirm
-pkg=powerdevil-6.8.4-1.1-x86_64.pkg.tar.zst
+pkg=powerdevil-6.8.4-1.2-x86_64.pkg.tar.zst
 bsdtar -xOf "$pkg" usr/lib/qt6/plugins/plasma/applets/org.kde.plasma.battery.so > /tmp/battery.so
 test -s /tmp/battery.so
 cp "$pkg" "$src/"
