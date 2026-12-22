@@ -27,7 +27,7 @@ ColumnLayout {
             implicitWidth: K.Units.iconSizes.medium
             implicitHeight: implicitWidth
         }
-        PC.Label { text: "桌面合成"; Layout.fillWidth: true }
+        PC.Label { text: root.s.current === 0 ? "桌面 · AMD" : root.s.current === 1 ? "桌面 · Intel" : "桌面合成"; Layout.fillWidth: true }
         Repeater {
             model: ["AMD", "Intel"]
             PC.Button {
@@ -35,7 +35,7 @@ ColumnLayout {
                 required property string modelData
                 text: modelData
                 checked: root.s.current === index
-                enabled: root.s.reason === "" && !root.s.pending && !checked
+                enabled: root.s.reason === "" && !root.s.pending
                 onClicked: gpu.select(index)
             }
         }

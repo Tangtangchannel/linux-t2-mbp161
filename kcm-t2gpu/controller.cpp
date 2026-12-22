@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "policy.h"
 #include <QQmlExtensionPlugin>
+#include <QtQml/qqml.h>
 #include <QtDBus>
 #include <QDir>
 #include <QJsonDocument>

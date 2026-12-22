@@ -152,7 +152,9 @@ public Q_SLOTS:
         message = config.status() == QSettings::NoError ? QString() : tr("保存设置失败");
     }
     void Confirm() {
-        if (!trial.pending() || !trial.canConfirm(current(), clock.elapsed())) return;
+        if (!trial.pending()) return;
+        const int actual = current();
+        if (!trial.canConfirm(actual, clock.elapsed())) return;
         QDBusReply<bool> reply = kwin("confirmPrimaryGpu", nodes[trial.target]);
         if (reply.isValid() && reply.value() && current() == trial.target)
             finish("已保留更改");
